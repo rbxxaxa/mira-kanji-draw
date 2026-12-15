@@ -16,7 +16,6 @@ a { color: var(--red); }
 #results { overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 10px var(--r) 10px var(--l); }
 #hint h1 { font-size: 30px; line-height: 1.1; margin: 12px 0 8px; }
 #hint p { margin: 0 0 8px; max-width: 34em; color: var(--soft); }
-#offline { font-size: 14px; }
 #list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 #list button { position: relative; overflow: hidden; width: 100%; height: 58px; padding: 0 8px; display: grid; grid-template-columns: 46px minmax(0, 1fr); gap: 8px; align-items: center; text-align: left; }
 #list button::before { content: ""; position: absolute; inset: 0; background: var(--tint); transform-origin: 0 0; transform: scaleX(var(--p)); }

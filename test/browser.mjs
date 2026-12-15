@@ -17,8 +17,8 @@ const tops = () => ev('[...document.querySelectorAll("#list b")].slice(0,8).map(
 try {
   await c('Page.enable'); await c('Runtime.enable'); await c('Log.enable'); await c('Network.enable'); await c('Emulation.setTouchEmulationEnabled', { enabled: true }); await size(390, 844);
   await c('Page.navigate', { url }); await sleep(1500); await shot('1-empty');
-  for (let i = 0; i < 60 && !/Works offline/.test(await ev('document.getElementById("offline").textContent')); i++) await sleep(500);
-  check('saved for offline', /Works offline/.test(await ev('document.getElementById("offline").textContent')));
+  for (let i = 0; i < 60 && (await ev('document.documentElement.dataset.offline')) !== 'ready'; i++) await sleep(500);
+  check('saved for offline', (await ev('document.documentElement.dataset.offline')) === 'ready'); check('start screen is just the title', (await ev('document.getElementById("hint").innerText.trim()')) === 'Draw a kanji'); await shot('1-empty');
   const sample = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'sample-nayamu.json'))).strokes;
   await draw(sample, [12, 15, 376]); let t = await tops(); check('rough 悩 comes first', t.startsWith('悩'), t); await shot('2-matches');
   await ev('document.getElementById("undo").click()'); await sleep(700); check('undo removes a stroke', JSON.parse(await ev('sessionStorage.getItem("strokes")')).length === 9, await tops());

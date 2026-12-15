@@ -16,7 +16,7 @@ if (window.visualViewport) { visualViewport.addEventListener('resize', unzoom); 
 // ---------- Recogniser ----------
 const worker = new Worker('worker.js'), finds = new Map();
 worker.onmessage = ({ data }) => {
-  if (data.error) $('hint').querySelector('p').textContent = 'The kanji data could not be loaded. Check your connection and reopen the app.';
+  if (data.error) $('status').textContent = 'The kanji data could not be loaded. Check your connection and reopen the app.';
   if (data.found) { finds.get(data.found)?.(data.i); finds.delete(data.found); }
   if (data.id === request && strokes.length) { matches = data.list; showList(); for (const m of matches.slice(0, 3)) info(m.i).catch(() => {}); }
 };
@@ -130,13 +130,12 @@ async function play(paths) {
 wide.addEventListener('change', show);
 
 // ---------- Offline ----------
-const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
-$('install').hidden = standalone || !/iPhone|iPad/.test(navigator.userAgent);
+// Says something only while the first save is running or if it fails.
 if ('serviceWorker' in navigator) {
-  const say = t => $('offline').textContent = t; let had = !!navigator.serviceWorker.controller; if (had) say('Saved on this device. Works offline.');
-  navigator.serviceWorker.addEventListener('message', ({ data }) => { if (data.saved && !had) say(data.saved < data.of ? `Saving for offline use: ${Math.round(100 * data.saved / data.of)}%` : 'Saved on this device. Works offline.'); if (data.failed && !had) say('Not saved for offline use yet. Reopen the app while connected to finish.'); });
+  const say = t => $('status').textContent = t, done = () => document.documentElement.dataset.offline = 'ready'; const had = !!navigator.serviceWorker.controller; if (had) done();
+  navigator.serviceWorker.addEventListener('message', ({ data }) => { if (data.saved && !had) { say(data.saved < data.of ? `Saving for offline use: ${Math.round(100 * data.saved / data.of)}%` : ''); if (data.saved === data.of) done(); } if (data.failed && !had) say('Not saved for offline use yet. Reopen the app while connected to finish.'); });
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !strokes.length && !live && !fromHash()) location.reload(); }); // show an update at once if nothing is in progress
-  navigator.serviceWorker.register('sw.js').then(() => navigator.storage?.persist?.()).catch(() => say('Offline use is not available in this browser.'));
+  navigator.serviceWorker.register('sw.js').then(() => navigator.storage?.persist?.()).catch(() => {});
 }
 
 try { strokes = JSON.parse(sessionStorage.getItem('strokes')) || []; } catch {}
