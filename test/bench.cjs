@@ -19,13 +19,25 @@ function distort(enc, L) {
   });
   for (let i = S.length - 1; i > 0; i--) { const j = rnd() * (i + 1) | 0; [S[i], S[j]] = [S[j], S[i]]; } return S;
 }
-module.exports = { distort, LEVELS, rec, E };
+// The same ink cut up differently: strokes that touch are often joined, strokes are often split where they turn or cross.
+function resplit(enc, L) {
+  let S = enc.split(' ').map(q => { const p = []; for (let i = 0; i < q.length; i++) p.push(q.charCodeAt(i) - 35); return p; }); const rev = s => { const q = []; for (let i = s.length - 2; i >= 0; i -= 2) q.push(s[i], s[i + 1]); return q; };
+  S = S.flatMap(s => { if (s.length > 4 && rnd() < .35) { const k = 2 * (1 + (rnd() * (s.length / 2 - 2) | 0)); return [s.slice(0, k + 2), s.slice(k)]; } return [s]; });
+  for (let t = 0; t < 30 && S.length > 1; t++) {
+    const i = rnd() * S.length | 0, j = rnd() * S.length | 0; if (i === j) continue;
+    const m = [S[i], rev(S[i])].flatMap(a => [S[j], rev(S[j])].filter(b => Math.hypot(a[a.length - 2] - b[0], a[a.length - 1] - b[1]) < 9).map(b => [...a, ...b]))[0];
+    if (m) { S = S.filter((_, k) => k !== i && k !== j); S.push(m); }
+  }
+  const en = v => String.fromCharCode(35 + Math.max(0, Math.min(90, Math.round(v)))); return distort(S.map(s => s.map(en).join('')).join(' '), L);
+}
+LEVELS.resplit = { warp: 4, asp: .14, rot: .05, pos: 2, scale: .1, srot: .07, jit: .3, straight: .1, join: 0, split: 0, drop: 0 };
+module.exports = { resplit, distort, LEVELS, rec, E };
 if (require.main === module) {
   const n = +(process.argv[2] || 400); console.log('load', load.toFixed(0), 'ms');
-  for (const f of fs.readdirSync(__dirname).filter(f => /^sample-.*json$/.test(f))) { const s = JSON.parse(fs.readFileSync(path.join(__dirname, f))); const r = rec.recognise(s.strokes); console.log(s.char, 'rank', r.findIndex(x => E[x.i][0] === s.char) + 1, r.slice(0, 12).map(x => E[x.i][0] + x.cost.toFixed(2)).join(' ')); }
+  for (const f of fs.readdirSync(__dirname).filter(f => /^sample-.*json$/.test(f))) { const s = JSON.parse(fs.readFileSync(path.join(__dirname, f))); for (const mode of ['strokes', 'order', 'shape']) { const r = rec.recognise(s.strokes, { mode }); console.log(s.char, mode, 'rank', r.findIndex(x => E[x.i][0] === s.char) + 1, r.slice(0, 12).map(x => E[x.i][0] + x.cost.toFixed(2)).join(' ')); } }
   const common = E.map((e, i) => i).filter(i => E[i][4] <= 2600), rare = E.map((e, i) => i).filter(i => E[i][4] > 2600);
-  for (const [name, L] of Object.entries(LEVELS)) for (const [set, pool] of [['common', common], ['rare', rare]]) {
-    const top = [0, 0, 0, 0]; let ms = 0; for (let k = 0; k < n; k++) { const i = pool[rnd() * pool.length | 0]; const S = distort(E[i][1], L); const t = performance.now(); const r = rec.recognise(S, { limit: 60 }); ms += performance.now() - t; const at = r.findIndex(x => x.i === i); if (at === 0) top[0]++; if (at >= 0 && at < 5) top[1]++; if (at >= 0 && at < 12) top[2]++; if (at >= 0) top[3]++; }
-    console.log(name.padEnd(6), set.padEnd(6), 'top1', (100 * top[0] / n).toFixed(1), 'top5', (100 * top[1] / n).toFixed(1), 'top12', (100 * top[2] / n).toFixed(1), 'top60', (100 * top[3] / n).toFixed(1), (ms / n).toFixed(1) + ' ms');
+  for (const [name, L] of Object.entries(LEVELS)) for (const [set, pool] of [['common', common], ['rare', rare]]) for (const mode of ['strokes', 'shape']) {
+    const top = [0, 0, 0, 0]; let ms = 0; for (let k = 0; k < n; k++) { const i = pool[rnd() * pool.length | 0]; const S = (name === 'resplit' ? resplit : distort)(E[i][1], L); const t = performance.now(); const r = rec.recognise(S, { mode, limit: 60 }); ms += performance.now() - t; const at = r.findIndex(x => x.i === i); if (at === 0) top[0]++; if (at >= 0 && at < 5) top[1]++; if (at >= 0 && at < 12) top[2]++; if (at >= 0) top[3]++; }
+    console.log(name.padEnd(6), set.padEnd(6), mode.padEnd(7), 'top1', (100 * top[0] / n).toFixed(1), 'top5', (100 * top[1] / n).toFixed(1), 'top12', (100 * top[2] / n).toFixed(1), 'top60', (100 * top[3] / n).toFixed(1), (ms / n).toFixed(1) + ' ms');
   }
 }

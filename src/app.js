@@ -3,6 +3,7 @@ const $ = id => document.getElementById(id), store = { get: k => { try { return 
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const pad = $('pad'), ctx = pad.getContext('2d'), list = $('list'), detail = $('detail'), wide = matchMedia('(min-width: 860px)'), still = matchMedia('(prefers-reduced-motion: reduce)');
 const CHUNK = 200;
+const modes = [...document.querySelectorAll('[name=mode]')], mode = () => modes.find(m => m.checked).value, saved = modes.find(m => m.value === store.get('mode')); if (saved) saved.checked = true;
 let strokes = [], live = null, request = 0, matches = [], current = null;
 
 // ---------- Recogniser ----------
@@ -16,7 +17,7 @@ const find = c => new Promise(r => { finds.set(c, r); worker.postMessage({ find:
 function recognise() {
   request++; $('undo').disabled = $('clear').disabled = !strokes.length;
   try { sessionStorage.setItem('strokes', JSON.stringify(strokes)); } catch {}
-  if (strokes.length) worker.postMessage({ id: request, strokes, order: $('order').checked }); else { matches = []; showList(); }
+  if (strokes.length) worker.postMessage({ id: request, strokes, mode: mode() }); else { matches = []; showList(); }
 }
 function showList() {
   $('hint').hidden = !!matches.length;
@@ -72,7 +73,7 @@ new ResizeObserver(() => { const s = Math.round(pad.clientWidth * (devicePixelRa
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => paint());
 const undo = () => { if (strokes.length) { strokes.pop(); paint(); recognise(); } }, clear = () => { strokes = []; paint(); recognise(); };
 $('undo').onclick = undo; $('clear').onclick = clear;
-$('order').checked = store.get('order') === '1'; $('order').onchange = () => { store.set('order', $('order').checked ? '1' : '0'); recognise(); };
+$('modes').onchange = () => { store.set('mode', mode()); recognise(); };
 addEventListener('keydown', e => { if ((e.key === 'z' && (e.ctrlKey || e.metaKey)) || e.key === 'Backspace') { e.preventDefault(); undo(); } else if (e.key === 'Escape') { if (!wide.matches && !detail.hidden) close(); else clear(); } });
 
 // ---------- Details ----------

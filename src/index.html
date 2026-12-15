@@ -20,7 +20,8 @@
   <section id="results" aria-live="polite" aria-label="Matches">
     <div id="hint">
       <h1>Draw a kanji</h1>
-      <p>Any stroke order works. Matches appear here as you draw, closest first.</p>
+      <p>Matches appear here as you draw, closest first.</p>
+      <p><b>Strokes</b> accepts any stroke order. <b>In order</b> counts your order too. <b>Shape</b> looks only at the finished picture, for when you don't know how it splits into strokes.</p>
       <p id="install" hidden>On iPhone, tap Share, then <b>Add to Home Screen</b> to keep it as an app.</p>
       <p id="offline"></p>
     </div>
@@ -31,7 +32,11 @@
     <div id="tools">
       <button id="undo" disabled>Undo</button>
       <button id="clear" disabled>Clear</button>
-      <label><input type="checkbox" id="order"> Use my stroke order</label>
+      <fieldset id="modes" aria-label="Match by">
+        <label><input type="radio" name="mode" value="strokes" checked><span>Strokes</span></label>
+        <label><input type="radio" name="mode" value="order"><span>In order</span></label>
+        <label><input type="radio" name="mode" value="shape"><span>Shape</span></label>
+      </fieldset>
     </div>
   </section>
 </main>

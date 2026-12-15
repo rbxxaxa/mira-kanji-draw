@@ -6,6 +6,6 @@ onmessage = async ({ data }) => {
   if (data.find) { await ready; postMessage({ found: data.find, i: E ? E.findIndex(e => e[0] === data.find) : -1 }); return; }
   latest = data; await ready; await new Promise(r => setTimeout(r)); // let newer drawings overtake older ones
   if (!rec || latest !== data) return;
-  const r = rec.recognise(data.strokes, { order: data.order, limit: 40 });
+  const r = rec.recognise(data.strokes, { mode: data.mode, limit: 40 });
   postMessage({ id: data.id, list: r.map(x => item(x.i, x.p)) });
 };

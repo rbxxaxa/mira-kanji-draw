@@ -23,6 +23,9 @@ try {
   await draw(sample, [12, 15, 376]); let t = await tops(); check('rough 悩 comes first', t.startsWith('悩'), t); await shot('2-matches');
   await ev('document.getElementById("undo").click()'); await sleep(700); check('undo removes a stroke', JSON.parse(await ev('sessionStorage.getItem("strokes")')).length === 9, await tops());
   await ev('document.getElementById("clear").click()'); await sleep(300); check('clear empties the list', (await tops()) === '');
+  const onna = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'sample-onna.json')));
+  await ev('document.querySelector("[name=mode][value=shape]").click()'); await draw(onna.strokes, onna.box); await sleep(900); t = await tops(); check('two-stroke 女 comes first by shape', t.startsWith('女'), t); await shot('6-shape');
+  await ev('document.querySelector("[name=mode][value=strokes]").click()'); await sleep(900); console.log('     same drawing by strokes:', await tops()); await ev('document.getElementById("clear").click()');
   await c('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 }); await c('Page.navigate', { url }); await sleep(2500);
   check('opens offline', (await ev('document.title')) === 'Kanji Draw' && (await ev('!!document.getElementById("pad")')));
   await draw(sample, [12, 15, 376]); t = await tops(); check('recognises offline', t.startsWith('悩'), t);

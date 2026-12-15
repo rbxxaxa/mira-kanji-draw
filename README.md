@@ -3,7 +3,7 @@
 Draw a kanji you don't recognise and find out what it is: https://rbxxaxa.github.io/mira-kanji-draw/
 
 - Matches 6,414 kanji and lists the closest first. Stroke order, stroke direction, joined strokes and a missing stroke
-  are all tolerated. Tick "Use my stroke order" to make order count.
+  are all tolerated. "In order" makes order count. "Shape" ignores the strokes and compares only the finished picture.
 - Tapping a match shows its stroke order, meanings, readings and common words, with links to Jisho and Takoboto.
 - Everything runs on the device. Add it to the iPhone home screen (Share, Add to Home Screen), open it once while
   online, and it keeps working with no connection.
@@ -14,6 +14,10 @@ Draw a kanji you don't recognise and find out what it is: https://rbxxaxa.github
 few hundred. For each of those it pairs the drawn strokes with the kanji's strokes at the lowest total cost (Hungarian
 algorithm), allowing joined, split and missing strokes, then nudges the kanji towards the drawing and scores it again.
 Common kanji get a small head start.
+
+Shape mode, which also feeds into the other two, turns the drawing and each kanji into about 70 evenly spaced ink points
+with directions. Each point looks for its nearest partner on the other side, the kanji is stretched and then gently bent to
+fit the drawing, and what still doesn't line up is the cost. How the drawing was split into strokes has no effect.
 
 ## Working on it
 
