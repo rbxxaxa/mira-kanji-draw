@@ -1,8 +1,8 @@
 :root { color-scheme: light dark; --bg: light-dark(#fff, #111); --ink: light-dark(#141414, #f3f3f3); --soft: light-dark(#63605e, #a9a6a4); --rule: light-dark(#e4e1df, #2f2d2c); --fill: light-dark(#f6f3f1, #1d1b1a); --red: light-dark(#d2321a, #ff6a4d); --grid: light-dark(#f0b4a8, #5b2c23); --tint: light-dark(#fde4de, #3a1d16);
   --l: max(16px, env(safe-area-inset-left)); --r: max(16px, env(safe-area-inset-right)); --jp: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP", "Noto Sans CJK JP", sans-serif; }
-* { box-sizing: border-box; min-width: 0; }
+* { box-sizing: border-box; min-width: 0; touch-action: pan-x pan-y; } /* scrolling only: no pinch or double-tap zoom */
 html, body { height: 100%; margin: 0; }
-body { background: var(--bg); color: var(--ink); font: 16px/1.5 -apple-system, "Segoe UI", Roboto, sans-serif; touch-action: manipulation; overscroll-behavior: none; -webkit-text-size-adjust: 100%; }
+body { background: var(--bg); color: var(--ink); font: 16px/1.5 -apple-system, "Segoe UI", Roboto, sans-serif; overscroll-behavior: none; -webkit-text-size-adjust: 100%; }
 [hidden] { display: none !important; }
 [lang=ja] { font-family: var(--jp); }
 button, label { font: inherit; min-height: 44px; }

@@ -34,6 +34,11 @@ try {
   check('diagram numbers every stroke', await ev('[...document.querySelectorAll("#anim text")].map(t=>t.textContent).join()===[1,2,3,4,5,6,7,8,9,10].join()'));
   check('links', true, await ev('[...document.querySelectorAll(".links a")].map(a=>decodeURI(a.href)).join("  ")'));
   await ev('history.back()'); await sleep(500); check('back returns to the drawing', await ev('document.getElementById("detail").hidden && document.querySelectorAll("#list li").length > 0'));
+  const pinch = async (x, y, dx) => { const P = d => [{ x: x - d, y, id: 1 }, { x: x + d, y, id: 2 }]; await c('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: P(20) }); for (let d = 20; d <= dx; d += 10) { await c('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: P(d) }); await sleep(16); } await c('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await sleep(300); };
+  await pinch(195, 200, 150); await pinch(195, 600, 150); check('pinching does not zoom', Math.abs(await ev('visualViewport.scale') - 1) < .01, await ev('visualViewport.scale'));
+  await sleep(1200); await ev('document.getElementById("results").scrollTop = 0'); const finger = (type, y) => c('Input.dispatchTouchEvent', { type, touchPoints: y ? [{ x: 195, y }] : [] });
+  await finger('touchStart', 330); for (let y = 320; y >= 130; y -= 10) { await finger('touchMove', y); await sleep(16); } await finger('touchEnd'); await sleep(500);
+  const list = await ev('(r => [r.scrollTop, r.clientHeight, r.scrollHeight].join())(document.getElementById("results"))'); check('the list still scrolls', +list.split(',')[0] > 50, list);
   for (const [w, h] of [[320, 568], [375, 667], [430, 932], [844, 390], [1280, 800]]) { await size(w, h, w < 860); await sleep(500); const o = await ev('[document.documentElement.scrollWidth<=innerWidth, document.documentElement.scrollHeight<=innerHeight+1, document.getElementById("results").clientHeight, document.getElementById("pad").clientWidth].join()'); check(`fits ${w}x${h}`, o.startsWith('true,true'), o); await shot(`size-${w}x${h}`); }
   await ev('document.querySelector("#list button").click()'); await sleep(8500); await shot('5-desktop');
   check('no script errors', !logs.length, logs.join('\n'));

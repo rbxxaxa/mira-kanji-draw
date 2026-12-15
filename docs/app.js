@@ -6,6 +6,13 @@ const CHUNK = 200;
 const modes = [...document.querySelectorAll('[name=mode]')], mode = () => modes.find(m => m.checked).value, saved = modes.find(m => m.value === store.get('mode')); if (saved) saved.checked = true;
 let strokes = [], live = null, request = 0, matches = [], current = null;
 
+// ---------- No zooming ----------
+// The pad swallows touches, so a zoomed-in page could not be zoomed back out. Safari ignores the viewport limits, hence the events.
+for (const t of ['gesturestart', 'gesturechange', 'gestureend', 'dblclick']) document.addEventListener(t, e => e.preventDefault(), { passive: false });
+for (const t of ['touchstart', 'touchmove']) document.addEventListener(t, e => { if (e.touches.length > 1 && e.cancelable) e.preventDefault(); }, { passive: false });
+const viewport = document.querySelector('meta[name=viewport]'), unzoom = () => { if (visualViewport.scale > 1.01) { const c = viewport.content; viewport.content = c + ', minimum-scale=1'; setTimeout(() => viewport.content = c, 100); } };
+if (window.visualViewport) { visualViewport.addEventListener('resize', unzoom); addEventListener('pageshow', unzoom); }
+
 // ---------- Recogniser ----------
 const worker = new Worker('worker.js'), finds = new Map();
 worker.onmessage = ({ data }) => {
