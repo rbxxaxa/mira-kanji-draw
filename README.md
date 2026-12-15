@@ -1,0 +1,41 @@
+# Kanji Draw
+
+Draw a kanji you don't recognise and find out what it is: https://rbxxaxa.github.io/kanji-draw/
+
+- Matches 6,414 kanji and lists the closest first. Stroke order, stroke direction, joined strokes and a missing stroke
+  are all tolerated. Tick "Use my stroke order" to make order count.
+- Tapping a match shows its stroke order, meanings, readings and common words, with links to Jisho and Takoboto.
+- Everything runs on the device. Add it to the iPhone home screen (Share, Add to Home Screen), open it once while
+  online, and it keeps working with no connection.
+
+## How matching works
+
+`src/recogniser.js` first compares where the ink is and which way it runs against every kanji, and keeps the closest
+few hundred. For each of those it pairs the drawn strokes with the kanji's strokes at the lowest total cost (Hungarian
+algorithm), allowing joined, split and missing strokes, then nudges the kanji towards the drawing and scores it again.
+Common kanji get a small head start.
+
+## Working on it
+
+`src/` is the app, `docs/` is the built copy that GitHub Pages serves.
+
+- `node tools/build.mjs` copies `src/` to `docs/` and stamps the offline cache with a new version.
+- `KANJI_SRC=<folder> node tools/build-data.mjs` rebuilds the data. The folder needs `kanjivg-*.xml.gz`,
+  `kanjidic2-en-*.json.tgz` (jmdict-simplified), `JMdict_e.gz`, and `kanji-data.json` (davidluzgouveia/kanji-data).
+- `python tools/icons.py` redraws the icons (needs Pillow).
+- `node test/bench.cjs` measures accuracy on distorted kanji and the hand-drawn samples.
+- `node test/browser.mjs <url>` runs the app in headless Chrome at iPhone size, including offline.
+
+## Data and licences
+
+The files in `docs/*.json` and the icons are derived from these sources and stay under their licences:
+
+- Stroke data: [KanjiVG](https://kanjivg.tagaini.net), copyright Ulrich Apel,
+  [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/). Paths are rounded and simplified.
+- Meanings, readings and words: [KANJIDIC2](https://www.edrdg.org/wiki/index.php/KANJIDIC_Project) and
+  [JMdict](https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project), property of the
+  [Electronic Dictionary Research and Development Group](https://www.edrdg.org/), used in conformance with the Group's
+  [licence](https://www.edrdg.org/edrdg/licence.html) (CC BY-SA 4.0). KANJIDIC2 was read through
+  [jmdict-simplified](https://github.com/scriptin/jmdict-simplified).
+- JLPT levels: [Jonathan Waller's JLPT Resources](https://www.tanos.co.uk/jlpt/), through
+  [kanji-data](https://github.com/davidluzgouveia/kanji-data).

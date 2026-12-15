@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Kanji Draw</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Draw a kanji you don't recognise and find out what it is. Stroke order doesn't matter, and it works offline.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Kanji Draw">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#111111" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="find">
+  <section id="results" aria-live="polite" aria-label="Matches">
+    <div id="hint">
+      <h1>Draw a kanji</h1>
+      <p>Any stroke order works. Matches appear here as you draw, closest first.</p>
+      <p id="install" hidden>On iPhone, tap Share, then <b>Add to Home Screen</b> to keep it as an app.</p>
+      <p id="offline"></p>
+    </div>
+    <ol id="list" lang="ja"></ol>
+  </section>
+  <section id="draw">
+    <canvas id="pad" aria-label="Drawing area"></canvas>
+    <div id="tools">
+      <button id="undo" disabled>Undo</button>
+      <button id="clear" disabled>Clear</button>
+      <label><input type="checkbox" id="order"> Use my stroke order</label>
+    </div>
+  </section>
+</main>
+<article id="detail" hidden></article>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,108 @@
+{
+const $ = id => document.getElementById(id), store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
+const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const pad = $('pad'), ctx = pad.getContext('2d'), list = $('list'), detail = $('detail'), wide = matchMedia('(min-width: 860px)'), still = matchMedia('(prefers-reduced-motion: reduce)');
+const CHUNK = 200;
+let strokes = [], live = null, request = 0, matches = [], current = null;
+
+// ---------- Recogniser ----------
+const worker = new Worker('worker.js'), finds = new Map();
+worker.onmessage = ({ data }) => {
+  if (data.error) $('hint').querySelector('p').textContent = 'The kanji data could not be loaded. Check your connection and reopen the app.';
+  if (data.found) { finds.get(data.found)?.(data.i); finds.delete(data.found); }
+  if (data.id === request && strokes.length) { matches = data.list; showList(); for (const m of matches.slice(0, 3)) info(m.i).catch(() => {}); }
+};
+const find = c => new Promise(r => { finds.set(c, r); worker.postMessage({ find: c }); });
+function recognise() {
+  request++; $('undo').disabled = $('clear').disabled = !strokes.length;
+  try { sessionStorage.setItem('strokes', JSON.stringify(strokes)); } catch {}
+  if (strokes.length) worker.postMessage({ id: request, strokes, order: $('order').checked }); else { matches = []; showList(); }
+}
+function showList() {
+  $('hint').hidden = !!matches.length;
+  list.innerHTML = matches.map(m => `<li><button data-c="${esc(m.c)}" style="--p:${m.p.toFixed(3)}" aria-current="${m.c === current}"><b>${esc(m.c)}</b><span><i>${esc(m.r.replaceAll('.', ''))}</i><i>${esc(m.m)}</i></span></button></li>`).join('');
+  $('results').scrollTop = 0;
+}
+list.onclick = e => { const b = e.target.closest('button'); if (b) open(b.dataset.c); };
+
+// ---------- Drawing ----------
+function paint() {
+  const w = pad.width, k = w / 100; ctx.clearRect(0, 0, w, w); ctx.strokeStyle = ctx.fillStyle = getComputedStyle(pad).color; ctx.lineWidth = 2.6 * k; ctx.lineCap = ctx.lineJoin = 'round';
+  for (const s of live ? [...strokes, live] : strokes) {
+    ctx.beginPath(); ctx.moveTo(s[0] * k, s[1] * k);
+    for (let i = 2; i < s.length - 2; i += 2) ctx.quadraticCurveTo(s[i] * k, s[i + 1] * k, (s[i] + s[i + 2]) / 2 * k, (s[i + 1] + s[i + 3]) / 2 * k);
+    ctx.lineTo(s[s.length - 2] * k + .01, s[s.length - 1] * k); ctx.stroke();
+  }
+}
+let pointer = null;
+const at = e => { const r = pad.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * 100, (e.clientY - r.top) / r.height * 100]; };
+pad.onpointerdown = e => { if (pointer !== null || e.button) return; pointer = e.pointerId; try { pad.setPointerCapture(pointer); } catch {} live = at(e); paint(); e.preventDefault(); };
+pad.onpointermove = e => {
+  if (e.pointerId !== pointer) return; const all = e.getCoalescedEvents?.() ?? []; // older Safari has none
+  for (const p of all.length ? all : [e]) { const [x, y] = at(p), n = live.length; if (Math.hypot(x - live[n - 2], y - live[n - 1]) > .6) live.push(x, y); } paint();
+};
+pad.onpointerup = e => { if (e.pointerId !== pointer) return; pointer = null; strokes.push(live); live = null; paint(); recognise(); };
+pad.onpointercancel = e => { if (e.pointerId === pointer) { pointer = null; live = null; paint(); } };
+for (const t of ['touchstart', 'touchmove']) pad.addEventListener(t, e => e.preventDefault(), { passive: false }); // stops iOS scrolling and the magnifier
+new ResizeObserver(() => { const s = Math.round(pad.clientWidth * (devicePixelRatio || 1)); if (s && pad.width !== s) { pad.width = pad.height = s; } paint(); }).observe(pad);
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => paint());
+const undo = () => { if (strokes.length) { strokes.pop(); paint(); recognise(); } }, clear = () => { strokes = []; paint(); recognise(); };
+$('undo').onclick = undo; $('clear').onclick = clear;
+$('order').checked = store.get('order') === '1'; $('order').onchange = () => { store.set('order', $('order').checked ? '1' : '0'); recognise(); };
+addEventListener('keydown', e => { if ((e.key === 'z' && (e.ctrlKey || e.metaKey)) || e.key === 'Backspace') { e.preventDefault(); undo(); } else if (e.key === 'Escape') { if (!wide.matches && !detail.hidden) close(); else clear(); } });
+
+// ---------- Details ----------
+const chunks = new Map();
+const info = async i => { const n = Math.floor(i / CHUNK); if (!chunks.has(n)) chunks.set(n, fetch(`info-${String(n).padStart(2, '0')}.json`).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).catch(e => { chunks.delete(n); throw e; })); return (await chunks.get(n))[i % CHUNK]; };
+const fromHash = () => { const m = location.hash.match(/^#k-([0-9a-f]{4,6})$/); return m ? String.fromCodePoint(parseInt(m[1], 16)) : null; };
+let pushed = false;
+function open(c) { if (fromHash() === c) return; if (wide.matches) { history.replaceState(null, '', '#k-' + c.codePointAt(0).toString(16)); show(); } else { pushed = true; location.hash = 'k-' + c.codePointAt(0).toString(16); } }
+function close() { if (pushed) { pushed = false; history.back(); } else { history.replaceState(null, '', location.pathname); show(); } }
+addEventListener('hashchange', show);
+const guide = '<path class="guide" d="M54.5 0V109M0 54.5H109"/>';
+async function show() {
+  const c = fromHash(); current = c; for (const b of list.querySelectorAll('button')) b.setAttribute('aria-current', b.dataset.c === c);
+  if (!c) { detail.hidden = !wide.matches; detail.innerHTML = '<p id="empty">Pick a match to see its stroke order, meaning, readings and common words.</p>'; return; }
+  let k; try { const i = matches.find(m => m.c === c)?.i ?? await find(c); if (i < 0) throw 0; k = await info(i); } catch { if (current === c) { detail.hidden = false; detail.innerHTML = '<nav><button id="back">Back</button></nav><p>This kanji\'s details could not be loaded. Connect once so the app can finish saving its data.</p>'; $('back').onclick = close; } return; }
+  if (current !== c) return;
+  const q = encodeURIComponent(c), facts = [`${k.p.length} strokes`, k.j && `JLPT N${k.j}`, k.g && (k.g <= 6 ? `school grade ${k.g}` : k.g === 8 ? 'taught in secondary school' : 'used in names'), k.f && `number ${k.f} by newspaper use`].filter(Boolean);
+  const reading = r => { const [a, b] = r.split('.'); return `<span>${esc(a)}${b ? `<small>${esc(b)}</small>` : ''}</span>`; };
+  const common = k.w.some(w => w[3]);
+  detail.innerHTML = `<nav><button id="back">Back</button><button id="copy">Copy ${esc(c)}</button></nav>
+<div class="top"><button id="anim" aria-label="Play the stroke order again"></button><div><h2>${esc(k.m.slice(0, 6).join(', ') || 'No English meaning listed')}</h2><p class="facts">${facts.join(', ')}</p>
+<p class="links"><a href="https://jisho.org/search/${q}%20%23kanji" target="_blank" rel="noopener">Jisho</a><a href="https://takoboto.jp/?q=${q}" target="_blank" rel="noopener">Takoboto</a></p></div></div>
+<ol class="frames" aria-label="Stroke order, step by step">${k.p.map((_, n) => `<li><svg viewBox="0 0 109 109">${k.p.slice(0, n + 1).map((d, j) => `<path d="${d}"${j === n ? ' class="now"' : ''}/>`).join('')}</svg></li>`).join('')}</ol>
+<dl>${k.on.length ? `<dt>On</dt><dd lang="ja">${k.on.map(reading).join('')}</dd>` : ''}${k.kun.length ? `<dt>Kun</dt><dd lang="ja">${k.kun.map(reading).join('')}</dd>` : ''}</dl>
+<h3>${common ? 'Common words' : 'Words'}</h3>${k.w.length ? `<ul class="words">${k.w.map(w => `<li><a href="https://jisho.org/search/${encodeURIComponent(w[0])}" target="_blank" rel="noopener"><span lang="ja"><b>${esc(w[0]).replaceAll(c, `<mark>${c}</mark>`)}</b> ${esc(w[1])}</span>${common && !w[3] ? '<em> (less common)</em>' : ''}<p>${esc(w[2])}</p></a></li>`).join('')}</ul>` : '<p class="facts">No dictionary words use this kanji.</p>'}
+<footer>Stroke order from <a href="https://kanjivg.tagaini.net">KanjiVG</a> by Ulrich Apel, CC BY-SA 3.0. Meanings, readings and words from <a href="https://www.edrdg.org/wiki/index.php/KANJIDIC_Project">KANJIDIC2</a> and <a href="https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project">JMdict</a>, property of the <a href="https://www.edrdg.org/">Electronic Dictionary Research and Development Group</a>, used under its <a href="https://www.edrdg.org/edrdg/licence.html">licence</a>. JLPT levels from <a href="https://www.tanos.co.uk/jlpt/">Jonathan Waller's lists</a>.</footer>`;
+  detail.hidden = false; detail.scrollTop = 0; $('back').onclick = close;
+  $('copy').onclick = e => navigator.clipboard.writeText(c).then(() => e.target.textContent = 'Copied', () => e.target.textContent = 'Copy failed');
+  $('anim').onclick = () => play(k.p); play(k.p);
+}
+let run = 0;
+async function play(paths) {
+  const me = ++run, box = $('anim');
+  box.innerHTML = `<svg viewBox="0 0 109 109">${guide}${paths.map(d => `<path class="ghost" d="${d}"/>`).join('')}${paths.map(d => `<path d="${d}"/>`).join('')}</svg>`;
+  if (still.matches) return;
+  const ps = [...box.querySelectorAll('path:not(.ghost):not(.guide)')], len = ps.map(p => p.getTotalLength());
+  ps.forEach((p, i) => { p.style.strokeDasharray = len[i] + 12; p.style.strokeDashoffset = len[i] + 12; p.style.visibility = 'hidden'; });
+  for (let i = 0; i < ps.length; i++) {
+    const p = ps[i]; p.style.visibility = ''; p.classList.add('now');
+    try { await p.animate([{ strokeDashoffset: len[i] + 12 }, { strokeDashoffset: 0 }], { duration: 160 + len[i] * 5, easing: 'ease-in-out', fill: 'forwards' }).finished; } catch {}
+    if (me !== run || !p.isConnected) return; await new Promise(r => setTimeout(r, 110)); if (me !== run) return; p.classList.remove('now');
+  }
+}
+wide.addEventListener('change', show);
+
+// ---------- Offline ----------
+const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+$('install').hidden = standalone || !/iPhone|iPad/.test(navigator.userAgent);
+if ('serviceWorker' in navigator) {
+  const say = t => $('offline').textContent = t; let had = !!navigator.serviceWorker.controller; if (had) say('Saved on this device. Works offline.');
+  navigator.serviceWorker.addEventListener('message', ({ data }) => { if (data.saved && !had) say(data.saved < data.of ? `Saving for offline use: ${Math.round(100 * data.saved / data.of)}%` : 'Saved on this device. Works offline.'); if (data.failed && !had) say('Not saved for offline use yet. Reopen the app while connected to finish.'); });
+  navigator.serviceWorker.register('sw.js').then(() => navigator.storage?.persist?.()).catch(() => say('Offline use is not available in this browser.'));
+}
+
+try { strokes = JSON.parse(sessionStorage.getItem('strokes')) || []; } catch {}
+recognise(); show();
+}
