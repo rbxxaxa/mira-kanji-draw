@@ -1,6 +1,6 @@
 # Kanji Draw
 
-Draw a kanji you don't recognise and find out what it is: https://rbxxaxa.github.io/kanji-draw/
+Draw a kanji you don't recognise and find out what it is: https://rbxxaxa.github.io/mira-kanji-draw/
 
 - Matches 6,414 kanji and lists the closest first. Stroke order, stroke direction, joined strokes and a missing stroke
   are all tolerated. Tick "Use my stroke order" to make order count.
