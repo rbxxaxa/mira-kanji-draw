@@ -4,7 +4,7 @@
 //    used to nudge the template towards the drawing and the cost is taken again. Joined, split and missing strokes are allowed.
 const KanjiRecogniser = (() => {
   const N = 10, G = 8, O = 4, F = G * G * O;
-  const P = { shortlist: 450, refine: 60, pos: 1, shape: 1.15, reverse: .1, miss: .5, missLen: .42, cap: 2.2, feat: 1.5, rare: .035, join: .08, order: .9, warp: .75, cnt: .01, temp: .05 };
+  const P = { shortlist: 450, refine: 60, pos: .7, shape: 1.5, reverse: .1, miss: .45, missLen: .42, cap: 2.5, feat: 1.3, rare: .032, join: .08, order: .9, warp: .75, cnt: .013, temp: .035 };
 
   function resample(p, n = N) { // p: [x,y,x,y...]
     const m = p.length / 2, out = new Float32Array(n * 2); let L = 0; const cum = [0];
