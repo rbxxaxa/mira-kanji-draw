@@ -25,14 +25,38 @@ function showList() {
 }
 list.onclick = e => { const b = e.target.closest('button'); if (b) open(b.dataset.c); };
 
+// ---------- Stroke numbers ----------
+// Where to put each stroke's number: beside its first point, clear of the ink and of the other numbers. Strokes are [x,y,...] in
+// a box of the given size. With upTo, number n only avoids strokes up to n, so numbers already on a drawing stay put.
+function numberSpots(strokes, size, r, upTo) {
+  const spots = [];
+  strokes.forEach((s, n) => {
+    const k = Math.min(s.length - 2, Math.max(2, (s.length >> 3) * 2)), back = Math.atan2(s[1] - (s[k + 1] ?? s[1]), s[0] - (s[k] ?? s[0])); let best = Infinity, spot;
+    for (const d of [1.25, 1.7]) for (let i = 0; i < 12; i++) {
+      const a = back + i * Math.PI / 6, x = s[0] + Math.cos(a) * r * d, y = s[1] + Math.sin(a) * r * d; let c = (1 - Math.cos(a - back)) * .5 + (d - 1.25) * 1.5 + (1 - Math.cos(a + Math.PI * .75)) * .2;
+      if (x < r * .8 || y < r * .8 || x > size - r * .8 || y > size - r * .8) c += 20;
+      for (const o of spots) c += Math.max(0, 1.9 - Math.hypot(o[0] - x, o[1] - y) / r) * 6;
+      const ink = upTo ? strokes.slice(0, n + 1) : strokes; let near = 9;
+      for (const q of ink) for (let j = 0; j < q.length; j += 2) near = Math.min(near, Math.hypot(q[j] - x, q[j + 1] - y) / r);
+      c += Math.max(0, 1.15 - near) * 4; if (c < best) { best = c; spot = [x, y]; }
+    }
+    spots.push(spot);
+  });
+  return spots;
+}
+
 // ---------- Drawing ----------
 function paint() {
   const w = pad.width, k = w / 100; ctx.clearRect(0, 0, w, w); ctx.strokeStyle = ctx.fillStyle = getComputedStyle(pad).color; ctx.lineWidth = 2.6 * k; ctx.lineCap = ctx.lineJoin = 'round';
-  for (const s of live ? [...strokes, live] : strokes) {
+  const all = live ? [...strokes, live] : strokes;
+  for (const s of all) {
     ctx.beginPath(); ctx.moveTo(s[0] * k, s[1] * k);
     for (let i = 2; i < s.length - 2; i += 2) ctx.quadraticCurveTo(s[i] * k, s[i + 1] * k, (s[i] + s[i + 2]) / 2 * k, (s[i + 1] + s[i + 3]) / 2 * k);
     ctx.lineTo(s[s.length - 2] * k + .01, s[s.length - 1] * k); ctx.stroke();
   }
+  ctx.font = `600 ${4.6 * k}px -apple-system, "Segoe UI", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineWidth = 1.1 * k;
+  ctx.fillStyle = getComputedStyle(pad).outlineColor; ctx.strokeStyle = getComputedStyle(document.body).backgroundColor;
+  numberSpots(all, 100, 2.7, true).forEach(([x, y], n) => { ctx.strokeText(n + 1, x * k, y * k); ctx.fillText(n + 1, x * k, y * k); });
 }
 let pointer = null;
 const at = e => { const r = pad.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * 100, (e.clientY - r.top) / r.height * 100]; };
@@ -83,11 +107,14 @@ let run = 0;
 async function play(paths) {
   const me = ++run, box = $('anim');
   box.innerHTML = `<svg viewBox="0 0 109 109">${guide}${paths.map(d => `<path class="ghost" d="${d}"/>`).join('')}${paths.map(d => `<path d="${d}"/>`).join('')}</svg>`;
+  const ps = [...box.querySelectorAll('path:not(.ghost):not(.guide)')], len = ps.map(p => p.getTotalLength()), size = paths.length > 14 ? 7 : 8;
+  const spots = numberSpots(ps.map((p, i) => { const q = [], m = Math.max(2, Math.ceil(len[i] / 3)); for (let j = 0; j <= m; j++) { const t = p.getPointAtLength(len[i] * j / m); q.push(t.x, t.y); } return q; }), 109, size * .6);
+  box.firstChild.insertAdjacentHTML('beforeend', spots.map(([x, y], n) => `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" font-size="${size}">${n + 1}</text>`).join(''));
+  const nums = [...box.querySelectorAll('text')];
   if (still.matches) return;
-  const ps = [...box.querySelectorAll('path:not(.ghost):not(.guide)')], len = ps.map(p => p.getTotalLength());
-  ps.forEach((p, i) => { p.style.strokeDasharray = len[i] + 12; p.style.strokeDashoffset = len[i] + 12; p.style.visibility = 'hidden'; });
+  ps.forEach((p, i) => { p.style.strokeDasharray = len[i] + 12; p.style.strokeDashoffset = len[i] + 12; p.style.visibility = nums[i].style.visibility = 'hidden'; });
   for (let i = 0; i < ps.length; i++) {
-    const p = ps[i]; p.style.visibility = ''; p.classList.add('now');
+    const p = ps[i]; p.style.visibility = nums[i].style.visibility = ''; p.classList.add('now');
     try { await p.animate([{ strokeDashoffset: len[i] + 12 }, { strokeDashoffset: 0 }], { duration: 160 + len[i] * 5, easing: 'ease-in-out', fill: 'forwards' }).finished; } catch {}
     if (me !== run || !p.isConnected) return; await new Promise(r => setTimeout(r, 110)); if (me !== run) return; p.classList.remove('now');
   }
@@ -100,6 +127,7 @@ $('install').hidden = standalone || !/iPhone|iPad/.test(navigator.userAgent);
 if ('serviceWorker' in navigator) {
   const say = t => $('offline').textContent = t; let had = !!navigator.serviceWorker.controller; if (had) say('Saved on this device. Works offline.');
   navigator.serviceWorker.addEventListener('message', ({ data }) => { if (data.saved && !had) say(data.saved < data.of ? `Saving for offline use: ${Math.round(100 * data.saved / data.of)}%` : 'Saved on this device. Works offline.'); if (data.failed && !had) say('Not saved for offline use yet. Reopen the app while connected to finish.'); });
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !strokes.length && !live && !fromHash()) location.reload(); }); // show an update at once if nothing is in progress
   navigator.serviceWorker.register('sw.js').then(() => navigator.storage?.persist?.()).catch(() => say('Offline use is not available in this browser.'));
 }
 

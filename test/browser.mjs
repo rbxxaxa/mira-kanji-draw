@@ -28,6 +28,7 @@ try {
   await draw(sample, [12, 15, 376]); t = await tops(); check('recognises offline', t.startsWith('悩'), t);
   await ev('document.querySelector("#list button").click()'); await sleep(1500); await shot('3-detail-playing'); await sleep(7000); await shot('4-detail');
   check('details offline', /trouble/.test(await ev('document.getElementById("detail").innerText')) && (await ev('document.querySelectorAll("#anim .now").length')) === 0);
+  check('diagram numbers every stroke', await ev('[...document.querySelectorAll("#anim text")].map(t=>t.textContent).join()===[1,2,3,4,5,6,7,8,9,10].join()'));
   check('links', true, await ev('[...document.querySelectorAll(".links a")].map(a=>decodeURI(a.href)).join("  ")'));
   await ev('history.back()'); await sleep(500); check('back returns to the drawing', await ev('document.getElementById("detail").hidden && document.querySelectorAll("#list li").length > 0'));
   for (const [w, h] of [[320, 568], [375, 667], [430, 932], [844, 390], [1280, 800]]) { await size(w, h, w < 860); await sleep(500); const o = await ev('[document.documentElement.scrollWidth<=innerWidth, document.documentElement.scrollHeight<=innerHeight+1, document.getElementById("results").clientHeight, document.getElementById("pad").clientWidth].join()'); check(`fits ${w}x${h}`, o.startsWith('true,true'), o); await shot(`size-${w}x${h}`); }
