@@ -19,7 +19,8 @@ try {
   await c('Page.addScriptToEvaluateOnNewDocument', { source: 'window.confirm = () => true; window.shares = []; window.Worker = class extends Worker { constructor(...a) { super(...a); this.addEventListener("message", e => { if (e.data.done) shares.push(e.data.redrawn); }); } };' });
   await c('Page.navigate', { url }); await sleep(1500); await shot('1-empty');
   for (let i = 0; i < 60 && (await ev('document.documentElement.dataset.offline')) !== 'ready'; i++) await sleep(500);
-  check('saved for offline', (await ev('document.documentElement.dataset.offline')) === 'ready'); check('start screen is just the title', (await ev('document.getElementById("hint").innerText.trim()')) === 'draw a kanji'); await shot('1-empty');
+  check('saved for offline', (await ev('document.documentElement.dataset.offline')) === 'ready'); check('start screen: the title, a line for each button and nothing else', await ev('(() => { const t = s => [...document.querySelectorAll(s)].map(e => e.textContent.trim()), r = document.getElementById("results").innerText; return t("#buttons dt").join() === t("#tools button, #modes label").join() && r.startsWith("draw a kanji") && r.trim().split(/\\n+/).length <= 11; })()')); await shot('1-empty');
+  check('Shape is the default', (await ev('document.querySelector("[name=mode]:checked").value')) === 'shape'); await ev('document.querySelector("[name=mode][value=strokes]").click()');
   const version = await ev('document.getElementById("version").textContent'); check('shows its commit, with a link to it', /^([0-9a-f]{7}|uncommitted)$/.test(version) && (await ev('document.getElementById("version").href')).endsWith('/commit/' + version), version);
   const first = ev(`new Promise(r => { let t0; document.getElementById('pad').addEventListener('pointerup', () => t0 = performance.now(), { capture: true, once: true }); let n = 0; new MutationObserver((_, o) => { if (++n === 2) { o.disconnect(); r(Math.round(performance.now() - t0)); } }).observe(document.getElementById('list'), { childList: true }); })`);
   const sample = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'sample-nayamu.json'))).strokes;
@@ -65,7 +66,7 @@ try {
   await ev('history.back()'); await sleep(500); check('back returns to the drawing', await ev('document.getElementById("detail").hidden && document.querySelectorAll("#list li").length > 0'));
   // The history: every drawing, newest first, kept when the app is closed. Tapping one searches again and changes nothing in it.
   const reopen = async () => { await ev('sessionStorage.clear()'); await c('Page.navigate', { url: 'about:blank' }); await c('Page.navigate', { url }); await sleep(1500); }, past = async () => JSON.parse(await ev('JSON.stringify([...document.querySelectorAll("#drawings button")].map(b => JSON.parse(localStorage[b.dataset.key]).length))')).join(), tap = async s => { await ev(`document.querySelector(${JSON.stringify(s)}).click()`); await sleep(900); }, nth = n => `#drawings li:nth-child(${n}) button`;
-  await tap('#clear'); await tap('#forget'); check('the history can be cleared', (await past()) === '' && (await ev('document.getElementById("results").innerText.trim()')) === 'draw a kanji');
+  await tap('#clear'); await tap('#forget'); check('the history can be cleared', (await past()) === '' && (await ev('document.getElementById("past").hidden')));
   const lists = {}; for (const f of ['takara', 'ha', 'onna', 'line', 'nayamu']) { const s = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, `sample-${f}.json`))); await draw(s.strokes, s.box ?? [12, 15, 376]); lists[f] = await tops(); check('a drawing hides the history: ' + f, await ev('document.getElementById("past").hidden')); if (f !== 'nayamu') await tap('#clear'); }
   await reopen(); const kept = await past(), count = f => JSON.parse(fs.readFileSync(path.join(import.meta.dirname, `sample-${f}.json`))).strokes.length; check('every drawing survives closing the app, newest first', kept === ['nayamu', 'line', 'onna', 'ha', 'takara'].map(count).join(), kept); await shot('10-history');
   check('only strokes are saved', await ev('Object.keys(localStorage).every(k => k === "mode" || k.startsWith("drawing-") && JSON.parse(localStorage[k]).flat().every(Number.isFinite))'));
@@ -91,6 +92,8 @@ try {
   for (const w of widths) { const o = await where(w); alone.push(o); await shot(`pc-${w}`); }
   await size(1280, 800, false); await ev('document.querySelector("#list button").click()'); await sleep(8500); await shot('5-desktop');
   for (const [i, w] of widths.entries()) { const o = await where(w); check(`everything is centered in a ${w} px window and stays put when a kanji is picked`, o.left === alone[i].left && Math.abs(o.left - o.right) <= (w < 1350 ? 17 : 1) && !o.list && o.details >= 300 && o.fits, JSON.stringify(o)); await shot(`pc-${w}-details`); }
+  await c('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }] }); await size(1920, 900, false); await sleep(400); await shot('pc-1920-light'); await ev('document.getElementById("clear").click()'); await sleep(300); await shot('pc-1920-start-light');
+  await c('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] }); await sleep(300); await shot('pc-1920-start');
   check('no script errors', !logs.length, logs.join('\n'));
 } finally { await send('Browser.close'); await sleep(500); try { fs.rmSync(prof, { recursive: true, force: true }); } catch {} }
 process.exit(bad ? 1 : 0);

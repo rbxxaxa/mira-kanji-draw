@@ -3,7 +3,8 @@
 Draw a kanji you don't recognise and find out what it is: https://rbxxaxa.github.io/mira-kanji-draw/
 
 - Matches 6,414 kanji and lists the closest first. Stroke order, stroke direction, joined strokes and a missing stroke
-  are all tolerated. "In order" makes order count. "Shape" ignores the strokes and compares only the finished picture.
+  are all tolerated. "In order" makes order count. "Shape", the default, ignores the strokes and compares only the
+  finished picture.
 - Tapping a match shows its stroke order, meanings, readings and common words, with links to Jisho and Takoboto.
 - With nothing drawn, the start screen shows your last 500 drawings, newest first. Only the strokes are kept, on the device.
   Tapping a drawing puts it back on the pad and searches again.

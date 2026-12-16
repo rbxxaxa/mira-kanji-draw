@@ -21,6 +21,13 @@
     <div id="hint">
       <h1>draw a kanji</h1>
       <p id="status"></p>
+      <dl id="buttons">
+        <dt>Undo</dt><dd>removes the last stroke</dd>
+        <dt>Clear</dt><dd>empties the pad</dd>
+        <dt>Strokes</dt><dd>matches strokes in any order</dd>
+        <dt>In order</dt><dd>matches strokes in the order drawn</dd>
+        <dt>Shape</dt><dd>matches the look, not the strokes</dd>
+      </dl>
     </div>
     <ol id="list" lang="ja"></ol>
     <div id="past" hidden>
@@ -35,9 +42,9 @@
       <button id="undo" disabled>Undo</button>
       <button id="clear" disabled>Clear</button>
       <fieldset id="modes" aria-label="Match by">
-        <label><input type="radio" name="mode" value="strokes" checked><span>Strokes</span></label>
+        <label><input type="radio" name="mode" value="strokes"><span>Strokes</span></label>
         <label><input type="radio" name="mode" value="order"><span>In order</span></label>
-        <label><input type="radio" name="mode" value="shape"><span>Shape</span></label>
+        <label><input type="radio" name="mode" value="shape" checked><span>Shape</span></label>
       </fieldset>
     </div>
     <a id="version" href="https://github.com/rbxxaxa/mira-kanji-draw/commit/__COMMIT__" target="_blank" rel="noopener" aria-label="Version __COMMIT__, on GitHub">__COMMIT__</a>
