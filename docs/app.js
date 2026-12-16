@@ -107,7 +107,7 @@ addEventListener('hashchange', show);
 const guide = '<path class="guide" d="M54.5 0V109M0 54.5H109"/>';
 async function show() {
   const c = fromHash(); current = c; for (const b of list.querySelectorAll('button')) b.setAttribute('aria-current', b.dataset.c === c);
-  if (!c) { detail.hidden = !wide.matches; detail.innerHTML = '<p id="empty">Pick a match to see its stroke order, meaning, readings and common words.</p>'; return; }
+  if (!c) { detail.hidden = true; detail.innerHTML = ''; return; }
   let k; try { const i = matches.find(m => m.c === c)?.i ?? await find(c); if (i < 0) throw 0; k = await info(i); } catch { if (current === c) { detail.hidden = false; detail.innerHTML = '<nav><button id="back">Back</button></nav><p>This kanji\'s details could not be loaded. Connect once so the app can finish saving its data.</p>'; $('back').onclick = close; } return; }
   if (current !== c) return;
   const q = encodeURIComponent(c), facts = [`${k.p.length} strokes`, k.j && `JLPT N${k.j}`, k.g && (k.g <= 6 ? `school grade ${k.g}` : k.g === 8 ? 'taught in secondary school' : 'used in names'), k.f && `number ${k.f} by newspaper use`].filter(Boolean);
