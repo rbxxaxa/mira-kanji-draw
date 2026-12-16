@@ -13,6 +13,11 @@ for (const t of ['touchstart', 'touchmove']) document.addEventListener(t, e => {
 const viewport = document.querySelector('meta[name=viewport]'), unzoom = () => { if (visualViewport.scale > 1.01) { const c = viewport.content; viewport.content = c + ', minimum-scale=1'; setTimeout(() => viewport.content = c, 100); } };
 if (window.visualViewport) { visualViewport.addEventListener('resize', unzoom); addEventListener('pageshow', unzoom); }
 
+// ---------- Help ----------
+const help = on => { $('buttons').hidden = !on; $('help').textContent = on ? 'Hide help' : 'Show help'; $('help').setAttribute('aria-expanded', on); };
+$('help').onclick = () => { const on = $('buttons').hidden; store.set('help', on ? 'shown' : 'hidden'); help(on); };
+help(store.get('help') !== 'hidden');
+
 // ---------- Recogniser ----------
 const worker = new Worker('worker.js'), finds = new Map();
 worker.onmessage = ({ data }) => {
