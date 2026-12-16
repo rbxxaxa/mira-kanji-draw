@@ -74,13 +74,13 @@ dd span { display: inline-block; margin-right: 14px; } dd small { font-size: 1em
 footer { margin-top: 24px; border-top: 1px solid var(--rule); padding-top: 12px; font-size: 13px; color: var(--soft); }
 
 @media (min-width: 860px) {
-  /* The drawing and its matches stand in the middle and never move. The details open in the space to their right, so in a window
-     too narrow to leave 370px there, everything stands further left from the start. */
-  body { --side: clamp(20px, 10vw - 110px, 64px); display: grid; grid-template-columns: min((100% - 470px) / 2, 100% - 840px) 470px minmax(0, 1fr); }
-  #find { grid-column: 2; grid-template-rows: auto minmax(0, 1fr); }
+  /* The drawing with its matches and the details (760px at most) are centered together. The details keep their place while nothing
+     is picked, so picking a kanji moves nothing. 1246px is 470 + 760 + the 16px left of the pad, which is margin too. */
+  body { --side: clamp(24px, 4vw, 64px); display: grid; grid-template-columns: max(0px, (100% - 1246px - var(--side)) / 2) 470px minmax(0, 1fr); }
+  #find { grid-column: 2; grid-template-rows: auto minmax(0, 1fr); border-right: 1px solid var(--rule); }
   #results { scrollbar-gutter: stable both-edges; scrollbar-width: thin; padding-inline: 5px; } /* lines up with the pad */
   #draw { order: -1; padding-top: 16px; } #pad, #tools { width: min(100%, 50dvh); }
-  #detail { grid-column: 3; position: static; height: 100dvh; padding: 8px var(--side) 24px; border-left: 1px solid var(--rule); } #detail > * { max-width: 760px; } #back { display: none; }
+  #detail { grid-column: 3; position: static; height: 100dvh; padding: 8px 16px 24px var(--side); } #detail > * { max-width: 760px; } #back { display: none; }
 }
 @media (max-height: 560px) and (orientation: landscape) and (max-width: 859px) {
   #find { grid-template: 100% / minmax(0, 1fr) auto; } #draw { padding-top: 8px; align-content: center; } #pad, #tools { width: calc(100dvh - 88px); }
