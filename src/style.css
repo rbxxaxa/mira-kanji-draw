@@ -43,7 +43,7 @@ a { color: var(--red); }
 #version { margin-top: -5px; padding: 0 10px; font-size: 11px; line-height: 14px; color: var(--soft); text-decoration: none; } /* sits just above the iPhone's home bar */
 @media (max-width: 359px) { #tools { gap: 6px; } #tools button { padding: 0 9px; font-size: 14px; } #modes label { padding: 0 6px; font-size: 13px; } }
 
-#detail { position: fixed; inset: 0; z-index: 1; overflow-y: auto; background: var(--bg); padding: calc(8px + env(safe-area-inset-top)) var(--r) calc(28px + env(safe-area-inset-bottom)) var(--l); }
+#detail { position: fixed; inset: 0; z-index: 1; container-type: inline-size; overflow-y: auto; background: var(--bg); padding: calc(8px + env(safe-area-inset-top)) var(--r) calc(28px + env(safe-area-inset-bottom)) var(--l); }
 #detail nav { position: sticky; top: calc(-8px - env(safe-area-inset-top)); z-index: 1; display: flex; gap: 8px; margin: calc(-8px - env(safe-area-inset-top)) 0 6px; padding: calc(8px + env(safe-area-inset-top)) 0 8px; background: var(--bg); }
 #detail nav :last-child { margin-left: auto; }
 .top { display: grid; grid-template-columns: minmax(130px, 190px) minmax(0, 1fr); gap: 16px; align-items: start; }
@@ -54,7 +54,7 @@ svg .guide { stroke: var(--grid); stroke-width: .7; }
 svg .ghost { opacity: .13; }
 svg .now { stroke: var(--red); }
 svg text { font-family: -apple-system, "Segoe UI", sans-serif; font-weight: 600; fill: var(--red); stroke: var(--bg); stroke-width: 1.8; paint-order: stroke; text-anchor: middle; dominant-baseline: central; }
-h2 { margin: 0 0 6px; font-size: clamp(19px, 5.2vw, 26px); line-height: 1.15; overflow-wrap: anywhere; }
+h2 { margin: 0 0 6px; font-size: clamp(19px, 5.6cqi, 26px); line-height: 1.15; overflow-wrap: anywhere; }
 h3 { margin: 22px 0 6px; font-size: 17px; }
 .facts { margin: 0; color: var(--soft); font-size: 14px; }
 .links { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 6px 0 0; }
@@ -74,13 +74,13 @@ dd span { display: inline-block; margin-right: 14px; } dd small { font-size: 1em
 footer { margin-top: 24px; border-top: 1px solid var(--rule); padding-top: 12px; font-size: 13px; color: var(--soft); }
 
 @media (min-width: 860px) {
-  /* Centered: the drawing and its matches alone, or together with the details once a match is picked. */
-  body { --side: clamp(24px, 4vw, 64px); display: grid; grid-template-columns: minmax(380px, 470px); justify-content: center; }
-  body:has(#detail:not([hidden])) { grid-template-columns: minmax(380px, 470px) minmax(0, 1fr); padding-left: max(0px, (100vw - 470px - 760px - 2 * var(--side)) / 2); }
-  #find { grid-template-rows: auto minmax(0, 1fr); } #find:has(~ #detail:not([hidden])) { border-right: 1px solid var(--rule); }
+  /* The drawing and its matches stand in the middle and never move. The details open in the space to their right, so in a window
+     too narrow to leave 370px there, everything stands further left from the start. */
+  body { --side: clamp(20px, 10vw - 110px, 64px); display: grid; grid-template-columns: min((100% - 470px) / 2, 100% - 840px) 470px minmax(0, 1fr); }
+  #find { grid-column: 2; grid-template-rows: auto minmax(0, 1fr); }
   #results { scrollbar-gutter: stable both-edges; scrollbar-width: thin; padding-inline: 5px; } /* lines up with the pad */
   #draw { order: -1; padding-top: 16px; } #pad, #tools { width: min(100%, 50dvh); }
-  #detail { position: static; height: 100dvh; padding: 8px var(--side) 24px; } #detail > * { max-width: 760px; } #back { display: none; }
+  #detail { grid-column: 3; position: static; height: 100dvh; padding: 8px var(--side) 24px; border-left: 1px solid var(--rule); } #detail > * { max-width: 760px; } #back { display: none; }
 }
 @media (max-height: 560px) and (orientation: landscape) and (max-width: 859px) {
   #find { grid-template: 100% / minmax(0, 1fr) auto; } #draw { padding-top: 8px; align-content: center; } #pad, #tools { width: calc(100dvh - 88px); }
