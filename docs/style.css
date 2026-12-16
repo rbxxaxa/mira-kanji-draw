@@ -1,4 +1,4 @@
-:root { color-scheme: light dark; --bg: light-dark(#fff, #111); --ink: light-dark(#141414, #f3f3f3); --soft: light-dark(#63605e, #a9a6a4); --rule: light-dark(#e4e1df, #2f2d2c); --fill: light-dark(#f6f3f1, #1d1b1a); --red: light-dark(#d2321a, #ff6a4d); --grid: light-dark(#f0b4a8, #5b2c23); --tint: light-dark(#fde4de, #3a1d16);
+:root { color-scheme: light dark; --bg: light-dark(#fff, #111); --ink: light-dark(#141414, #f3f3f3); --soft: light-dark(#63605e, #a9a6a4); --rule: light-dark(#e4e1df, #2f2d2c); --fill: light-dark(#f6f3f1, #1d1b1a); --red: light-dark(#d2321a, #ff6a4d); --grid: light-dark(#f0b4a8, #5b2c23); --tint: light-dark(#fde4de, #3a1d16); --edge: light-dark(#eee6e2, #211b19);
   --l: max(16px, env(safe-area-inset-left)); --r: max(16px, env(safe-area-inset-right)); --jp: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP", "Noto Sans CJK JP", sans-serif; }
 * { box-sizing: border-box; min-width: 0; touch-action: pan-x pan-y; } /* scrolling only: no pinch or double-tap zoom */
 html, body { height: 100%; margin: 0; }
@@ -25,6 +25,9 @@ a { color: var(--red); }
 #list i { font-style: normal; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #list i + i { color: var(--soft); font-family: -apple-system, "Segoe UI", Roboto, sans-serif; }
 #list [aria-current=true] { border-color: var(--red); }
+#buttons { margin: 0; gap: 0 12px; }
+#buttons dt, #buttons dd { font-size: 14px; line-height: 20px; color: var(--soft); }
+#buttons dt { font-weight: 600; }
 #past h2 { margin: 14px 0 8px; font-size: 15px; color: var(--soft); }
 #drawings { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 6px; }
 #drawings button { display: block; width: 100%; aspect-ratio: 1; padding: 6px; }
@@ -76,11 +79,12 @@ footer { margin-top: 24px; border-top: 1px solid var(--rule); padding-top: 12px;
 @media (min-width: 860px) {
   /* The drawing with its matches and the details (760px at most) are centered together. The details keep their place while nothing
      is picked, so picking a kanji moves nothing. 1246px is 470 + 760 + the 16px left of the pad, which is margin too. */
-  body { --side: clamp(24px, 4vw, 64px); display: grid; grid-template-columns: max(0px, (100% - 1246px - var(--side)) / 2) 470px minmax(0, 1fr); }
+  body { --side: clamp(24px, 4vw, 64px); --gap: max(0px, (100% - 1246px - var(--side)) / 2); display: grid; grid-template-columns: var(--gap) 470px minmax(0, 1fr);
+    background-image: linear-gradient(90deg, var(--edge) var(--gap), transparent 0 calc(100% - var(--gap)), var(--edge) 0); } /* the margins have their own color */
   #find { grid-column: 2; grid-template-rows: auto minmax(0, 1fr); border-right: 1px solid var(--rule); }
   #results { scrollbar-gutter: stable both-edges; scrollbar-width: thin; padding-inline: 5px; } /* lines up with the pad */
   #draw { order: -1; padding-top: 16px; } #pad, #tools { width: min(100%, 50dvh); }
-  #detail { grid-column: 3; position: static; height: 100dvh; padding: 8px 16px 24px var(--side); } #detail > * { max-width: 760px; } #back { display: none; }
+  #detail { grid-column: 3; position: static; background: none; height: 100dvh; padding: 8px 16px 24px var(--side); } #detail > * { max-width: 760px; } #back { display: none; }
 }
 @media (max-height: 560px) and (orientation: landscape) and (max-width: 859px) {
   #find { grid-template: 100% / minmax(0, 1fr) auto; } #draw { padding-top: 8px; align-content: center; } #pad, #tools { width: calc(100dvh - 88px); }
