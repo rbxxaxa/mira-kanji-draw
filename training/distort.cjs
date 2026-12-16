@@ -1,7 +1,6 @@
-// Accuracy on distorted copies of the templates, plus the hand-drawn samples. node test/bench.cjs [per level] [seed]
-const fs = require('fs'), path = require('path'); const R = require('../src/recogniser.js');
-const E = JSON.parse(fs.readFileSync(path.join(__dirname, '../docs/kanji.json'), 'utf8')); let t0 = performance.now(); const rec = new R(E); const load = performance.now() - t0;
-let seed = +(process.argv[3] || 1); const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; let t = seed ^ (seed >>> 15); t = Math.imul(t, 0x2c1b3c6d); t ^= t >>> 12; return (t >>> 0) / 4294967296; };
+// Draws a kanji the way a hurried hand might: bent, uneven, shaky, with strokes joined, split or left out.
+const R = require('../src/recogniser.js');
+let seed = 1; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; let t = seed ^ (seed >>> 15); t = Math.imul(t, 0x2c1b3c6d); t ^= t >>> 12; return (t >>> 0) / 4294967296; };
 const gs = s => s * Math.sqrt(-2 * Math.log(1 - rnd())) * Math.cos(2 * Math.PI * rnd());
 const LEVELS = { neat: { warp: 3, asp: .08, rot: .03, pos: 2, scale: .08, srot: .06, jit: .6, straight: .1, join: 0, split: 0, drop: 0 }, messy: { warp: 7, asp: .18, rot: .06, pos: 4.5, scale: .18, srot: .13, jit: 1.2, straight: .3, join: .12, split: .02, drop: .01 }, sloppy: { warp: 5, asp: .16, rot: .05, pos: 3.5, scale: .16, srot: .12, jit: .4, straight: .4, join: .4, split: .05, drop: .04 }, awful: { warp: 10, asp: .28, rot: .09, pos: 7, scale: .28, srot: .2, jit: 1.8, straight: .45, join: .25, split: .04, drop: .03 } };
 // Lengthen (over 0) or shorten each end of a stroke by a share of its length.
@@ -18,7 +17,7 @@ function distort(enc, L) {
   const joined = []; for (const s of S) { const p = joined[joined.length - 1]; if (p && rnd() < L.join && Math.hypot(p[p.length - 2] - s[0], p[p.length - 1] - s[1]) < 45) p.push(...s); else joined.push(s); }
   S = joined.flatMap(s => rnd() < L.split && s.length >= 32 ? [s.slice(0, 16), s.slice(14)] : [s]); if (S.length > 4) S = S.filter(() => rnd() >= L.drop);
   S = S.map(s => {
-    if (rnd() < L.straight) { const c = [s[0], s[1]]; const mid = (s.length / 4 | 0) * 2; const a = s[mid] - (s[0] + s[s.length - 2]) / 2, b = s[mid + 1] - (s[1] + s[s.length - 1]) / 2; if (Math.hypot(a, b) < 12) s = [...c, s[s.length - 2], s[s.length - 1]]; }
+    if (rnd() < L.straight) { const c = [s[0], s[1]]; const mid = (s.length / 4 | 0) * 2; const a = s[mid] - (s[0] + s[s.length - 2]) / 2, b = s[mid + 1] - (s[1] + s[s.length - 1]) / 2; if (Math.hypot(a, b) < (L.bend ?? 12)) s = [...c, s[s.length - 2], s[s.length - 1]]; }
     if (L.ends) s = ends(s, gs(L.ends), gs(L.ends));
     let mx = 0, my = 0; for (let i = 0; i < s.length; i += 2) { mx += s[i]; my += s[i + 1]; } mx /= s.length / 2; my /= s.length / 2;
     const px = gs(L.pos), py = gs(L.pos), k = Math.exp(gs(L.scale)), r = gs(L.srot), c = Math.cos(r) * k, d = Math.sin(r) * k, o = [];
@@ -41,13 +40,4 @@ function resplit(enc, L) {
 LEVELS.resplit = { warp: 4, asp: .14, rot: .05, pos: 2, scale: .1, srot: .07, jit: .3, straight: .1, join: 0, split: 0, drop: 0 };
 // Wrong proportions: lines drawn too long or too short, with parts spaced badly.
 LEVELS.uneven = { warp: 6, asp: .16, rot: .04, pos: 3.5, scale: .15, srot: .07, jit: .4, straight: .4, join: .15, split: .03, drop: 0, ends: .2 };
-module.exports = { resplit, distort, LEVELS, rec, E };
-if (require.main === module) {
-  const n = +(process.argv[2] || 400); console.log('load', load.toFixed(0), 'ms');
-  for (const f of fs.readdirSync(__dirname).filter(f => /^sample-.*json$/.test(f))) { const s = JSON.parse(fs.readFileSync(path.join(__dirname, f))); for (const mode of ['strokes', 'order', 'shape']) for (const how of ['recognise', 'deep']) { const r = rec[how](s.strokes, { mode }); console.log(s.char, mode, how === 'deep' ? 'deeper' : 'quick', 'rank', r.findIndex(x => E[x.i][0] === s.char) + 1, r.slice(0, 12).map(x => E[x.i][0] + x.cost.toFixed(2)).join(' ')); } }
-  const common = E.map((e, i) => i).filter(i => E[i][4] <= 2600), rare = E.map((e, i) => i).filter(i => E[i][4] > 2600);
-  for (const [name, L] of Object.entries(LEVELS)) for (const [set, pool] of [['common', common], ['rare', rare]]) for (const mode of ['strokes', 'shape']) for (const how of ['recognise', 'deep']) {
-    const top = [0, 0, 0, 0]; let ms = 0; for (let k = 0; k < n; k++) { const i = pool[rnd() * pool.length | 0]; const S = (name === 'resplit' ? resplit : distort)(E[i][1], L); const t = performance.now(); const r = rec[how](S, { mode, limit: 60 }); ms += performance.now() - t; const at = r.findIndex(x => x.i === i); if (at === 0) top[0]++; if (at >= 0 && at < 5) top[1]++; if (at >= 0 && at < 12) top[2]++; if (at >= 0) top[3]++; }
-    console.log(name.padEnd(6), set.padEnd(6), mode.padEnd(7), how === 'deep' ? 'deeper' : 'quick ', 'top1', (100 * top[0] / n).toFixed(1), 'top5', (100 * top[1] / n).toFixed(1), 'top12', (100 * top[2] / n).toFixed(1), 'top60', (100 * top[3] / n).toFixed(1), (ms / n).toFixed(1) + ' ms');
-  }
-}
+module.exports = { resplit, distort, LEVELS, start: n => { seed = n; } };

@@ -1,5 +1,5 @@
-// The two busiest loops of the recogniser as WebAssembly that works on four points at a time: finding every point's nearest
-// partner, and bending. The module is put together here, at load time, so there is no binary file to build. Where the browser
+// The busiest loops of the recogniser as WebAssembly that works on four numbers at a time: finding every point's nearest
+// partner, bending, and the sums of the neural network. The module is put together here, at load time, so there is no binary file to build. Where the browser
 // can't run it, KanjiSimd() gives null and the recogniser uses its own plain versions of the same loops.
 const KanjiSimd = () => {
   const MAX = 2048, SLOT = MAX * 4, PAGE = 65536; // points per shape, bytes per list of numbers
@@ -53,11 +53,22 @@ const KanjiSimd = () => {
     ]),
   ]);
 
+  // Sixteen sums at once for the network (network.js): out[k] += x[j] * w[16 j + k], over `rows` runs of n bytes of x, `stride` apart.
+  const sums = func([I, I, I, I, I, I], [I, I, V, V, V, V, V], (x, stride, n, rows, w, out, j, r, v, ...acc) => [
+    ...acc.flatMap((a, k) => set(a, load(get(out), 16 * k))),
+    ...repeat(r, 1, get(rows), [
+      ...repeat(j, 4, get(n), [...set(v, spread(iadd(get(x), get(j)))), ...acc.flatMap((a, k) => set(a, add(get(a), mul(get(v), load(get(w), 16 * k))))), ...set(w, iadd(get(w), int(64)))]),
+      ...set(x, iadd(get(x), get(stride))),
+    ]),
+    ...acc.flatMap((a, k) => store(get(out), get(a), 16 * k)),
+  ]);
+
   try {
-    const fns = { near: near(true), plain: near(false), bend }, list = Object.values(fns), name = t => vec(...[...t].map(c => c.charCodeAt(0)));
+    const fns = { near: near(true), plain: near(false), bend, sums }, list = Object.values(fns), name = t => vec(...[...t].map(c => c.charCodeAt(0)));
     const bytes = [0, 97, 115, 109, 1, 0, 0, 0, ...section(1, vec(...list.map(f => [0x60, ...vec(...f.params), 0]))), ...section(2, vec([...name('e'), ...name('m'), 2, 0, 1])), ...section(3, vec(...list.map((_, i) => i))), ...section(7, vec(...Object.keys(fns).map((k, i) => [...name(k), 0, i]))), ...section(10, vec(...list.map(f => f.code)))];
     const memory = new WebAssembly.Memory({ initial: 64 }), run = new WebAssembly.Instance(new WebAssembly.Module(Uint8Array.from(bytes)), { e: { m: memory } }).exports;
     let f32, end = STORE, turn = 0; const view = {}, slots = [null, null, null, null], refresh = () => { f32 = new Float32Array(memory.buffer); view.minA = new Float32Array(memory.buffer, MIN_A, MAX); view.minB = new Float32Array(memory.buffer, MIN_B, MAX); view.toB = new Int32Array(memory.buffer, IDX_A, MAX); view.toA = new Int32Array(memory.buffer, IDX_B, MAX); }; refresh();
+    const room = size => { const at = end; if (end + size > memory.buffer.byteLength) { memory.grow(Math.ceil(Math.max(size, 4 << 20) / PAGE)); refresh(); } end += size; return at; };
     const width = P => (P.length / 4 + 3 & ~3) * 4; // bytes per list, padded to whole groups of four
     const put = (P, at) => { const n = P.length / 4, w = width(P) / 4; at /= 4; for (let j = 0; j < n; j++) { f32[at + j] = P[4 * j]; f32[at + w + j] = P[4 * j + 1]; f32[at + 2 * w + j] = P[4 * j + 2]; f32[at + 3 * w + j] = P[4 * j + 3]; } for (let j = n; j < w; j++) { f32[at + j] = f32[at + w + j] = 1e6; f32[at + 2 * w + j] = f32[at + 3 * w + j] = 0; } };
     const drawn = A => { let i = slots.indexOf(A); if (i < 0) { i = turn; turn = (turn + 1) % slots.length; slots[i] = A; put(A, SHAPES + (i + 1) * 4 * SLOT); } return SHAPES + (i + 1) * 4 * SLOT; }; // the last few drawings stay loaded
@@ -65,7 +76,9 @@ const KanjiSimd = () => {
     return {
       MAX, view,
       // Keep a kanji's points loaded for good.
-      keep(P) { const size = width(P) * 4; if (end + size > memory.buffer.byteLength) { memory.grow(Math.ceil(Math.max(size, 4 << 20) / PAGE)); refresh(); } put(P, end); P.home = end; end += size; return P; },
+      keep(P) { const at = room(width(P) * 4); put(P, at); P.home = at; return P; },
+      // Room for n numbers: where it starts, in bytes. numbers() is the whole memory, and is only good until the next room() or keep().
+      room: n => room(n * 4 + 15 & ~15), numbers: () => f32, sums: run.sums,
       near(A, B, along, ori) { const a = drawn(A), b = shape(B); if (along) run.near(a, width(A), A.length / 4, b, width(B), along / 4, ori); else run.plain(a, width(A), A.length / 4, b, width(B), 0, ori); },
       bend(B, vx, vy, vw, k) { const b = shape(B), w = width(B) / 4, o = new Float32Array(B); f32.fill(0, VX / 4, VX / 4 + w); f32.fill(0, VY / 4, VY / 4 + w); f32.fill(0, VW / 4, VW / 4 + w); f32.set(vx, VX / 4); f32.set(vy, VY / 4); f32.set(vw, VW / 4); run.bend(b, w * 4, k / 256); for (let j = 0; j < vx.length; j++) { o[4 * j] = f32[OX / 4 + j]; o[4 * j + 1] = f32[OY / 4 + j]; } return o; },
     };
