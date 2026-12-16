@@ -20,6 +20,7 @@ try {
   await c('Page.navigate', { url }); await sleep(1500); await shot('1-empty');
   for (let i = 0; i < 60 && (await ev('document.documentElement.dataset.offline')) !== 'ready'; i++) await sleep(500);
   check('saved for offline', (await ev('document.documentElement.dataset.offline')) === 'ready'); check('start screen is just the title', (await ev('document.getElementById("hint").innerText.trim()')) === 'draw a kanji'); await shot('1-empty');
+  const version = await ev('document.getElementById("version").textContent'); check('shows its commit, with a link to it', /^([0-9a-f]{7}|uncommitted)$/.test(version) && (await ev('document.getElementById("version").href')).endsWith('/commit/' + version), version);
   const first = ev(`new Promise(r => { let t0; document.getElementById('pad').addEventListener('pointerup', () => t0 = performance.now(), { capture: true, once: true }); let n = 0; new MutationObserver((_, o) => { if (++n === 2) { o.disconnect(); r(Math.round(performance.now() - t0)); } }).observe(document.getElementById('list'), { childList: true }); })`);
   const sample = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'sample-nayamu.json'))).strokes;
   await draw(sample.slice(0, 1), [12, 15, 376]); console.log('     final list after the very first stroke:', await first, 'ms'); await draw(sample.slice(1), [12, 15, 376]); let t = await tops(); check('rough 悩 comes first', t.startsWith('悩'), t); await shot('2-matches');

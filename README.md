@@ -37,7 +37,8 @@ plain loops as the fallback), `src/helper.js` runs in up to three more workers t
 
 `src/` is the app, `docs/` is the built copy that GitHub Pages serves.
 
-- `node tools/build.mjs` copies `src/` to `docs/` and stamps the offline cache with a new version.
+- `node tools/build.mjs` copies `src/` to `docs/` and stamps the offline cache with a new version. The small hash under the
+  buttons is the last commit that changed `src/` or `tools/`, so commit those first, then build and commit `docs/`.
 - `KANJI_SRC=<folder> node tools/build-data.mjs` rebuilds the data. The folder needs `kanjivg-*.xml.gz`,
   `kanjidic2-en-*.json.tgz` (jmdict-simplified), `JMdict_e.gz`, and `kanji-data.json` (davidluzgouveia/kanji-data).
 - `python tools/icons.py` redraws the icons (needs Pillow).
