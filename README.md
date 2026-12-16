@@ -43,6 +43,7 @@ plain loops as the fallback), `src/helper.js` runs in up to three more workers t
 - `python tools/icons.py` redraws the icons (needs Pillow).
 - `node test/bench.cjs` measures accuracy on distorted kanji and the hand-drawn samples.
 - `node test/simd.cjs` checks the WebAssembly loops against plain ones.
+- `node test/update.mjs` checks that an installed older version updates itself, downloading only what changed.
 - `node test/browser.mjs <url>` runs the app in headless Chrome at iPhone size, including offline and the 0.2 second limit.
 
 ## Data and licences

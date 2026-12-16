@@ -1,2 +1,4 @@
 * text=auto eol=lf
 *.png binary
+# The offline cache checks every file by its hash, so the served copy must stay byte for byte.
+docs/** -text

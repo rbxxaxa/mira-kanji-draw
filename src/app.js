@@ -147,8 +147,14 @@ wide.addEventListener('change', show);
 if ('serviceWorker' in navigator) {
   const say = t => $('status').textContent = t, done = () => document.documentElement.dataset.offline = 'ready'; const had = !!navigator.serviceWorker.controller; if (had) done();
   navigator.serviceWorker.addEventListener('message', ({ data }) => { if (data.saved && !had) { say(data.saved < data.of ? `Saving for offline use: ${Math.round(100 * data.saved / data.of)}%` : ''); if (data.saved === data.of) done(); } if (data.failed && !had) say('Not saved for offline use yet. Reopen the app while connected to finish.'); });
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !strokes.length && !live && !fromHash()) location.reload(); }); // show an update at once if nothing is in progress
-  navigator.serviceWorker.register('sw.js').then(() => navigator.storage?.persist?.()).catch(() => {});
+  // Show an update as soon as nothing is in progress: on an empty pad, or else when the app is opened again, with the drawing kept.
+  let fresh = false, checked = performance.now(); const settle = () => setTimeout(() => { if (fresh && !strokes.length && !live && !fromHash()) location.reload(); }, 1000);
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) { fresh = true; settle(); } }); $('clear').addEventListener('click', settle);
+  // A phone keeps a home-screen app running for days without loading it again, so look for updates each time it's opened.
+  navigator.serviceWorker.register('sw.js').then(reg => {
+    const look = () => { if (document.visibilityState !== 'visible') return; if (fresh && !live) { location.reload(); return; } if (performance.now() - checked > 30000) { checked = performance.now(); reg.update().catch(() => {}); } };
+    document.addEventListener('visibilitychange', look); addEventListener('pageshow', look); addEventListener('online', look); navigator.storage?.persist?.();
+  }).catch(() => {});
 }
 
 try { strokes = JSON.parse(sessionStorage.getItem('strokes')) || []; } catch {}
