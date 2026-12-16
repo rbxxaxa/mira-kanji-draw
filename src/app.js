@@ -37,14 +37,23 @@ function better(next) {
   if (next.some((m, i) => m.c !== matches[i]?.c)) { before = matches; changed = performance.now(); } matches = next; showList(); $('results').scrollTop = top;
   for (const [c, li] of at()) { if (c === focus) li.firstChild.focus({ preventScroll: true }); if (still.matches || performance.now() - shown < 200) continue; const a = was.get(c), b = box(li); if (!a) li.animate([{ opacity: 0 }, { opacity: 1 }], 160); else if (a[0] !== b[0] || a[1] !== b[1]) li.animate([{ transform: `translate(${a[0] - b[0]}px,${a[1] - b[1]}px)` }, { transform: 'none' }], { duration: 200, easing: 'ease-out' }); }
 }
-list.onpointerdown = e => { const li = e.target.closest('li'); holding = true; aimed = li && performance.now() - changed < 250 ? before[[...list.children].indexOf(li)]?.c : null; };
+list.onpointerdown = e => { const li = e.target.closest('li'); holding = true; aimed = li && matches.length && performance.now() - changed < 250 ? before[[...list.children].indexOf(li)]?.c : null; };
 for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => { if (holding) setTimeout(() => { holding = false; if (held?.id === request) better(held.next); held = null; }); });
+// With nothing drawn, the list is the history: every kanji picked from the matches, newest first. It's read from storage each time,
+// as another tab may have added to it.
+const KEEP = 500, past = () => { try { return JSON.parse(store.get('history')) || []; } catch { return []; } };
+const remember = ({ c, r, m }) => store.set('history', JSON.stringify([{ c, r, m, t: Date.now() }, ...past().filter(o => o.c !== c)].slice(0, KEEP)));
+$('forget').onclick = () => { if (confirm('Clear the history?')) { store.set('history', '[]'); showList(); } };
+addEventListener('storage', e => { if (e.key === 'history' && !strokes.length) showList(); });
 function showList() {
-  $('hint').hidden = !!matches.length;
-  list.innerHTML = matches.map(m => `<li><button data-c="${esc(m.c)}" style="--p:${m.p.toFixed(3)}" aria-current="${m.c === current}"><b>${esc(m.c)}</b><span><i>${esc(m.r.replaceAll('.', ''))}</i><i>${esc(m.m)}</i></span></button></li>`).join('');
+  const all = matches.length ? matches : past(); $('hint').hidden = !!matches.length; $('past').hidden = $('forget').hidden = !!matches.length || !all.length;
+  list.innerHTML = all.map(m => `<li><button data-c="${esc(m.c)}" style="--p:${(m.p || 0).toFixed(3)}" aria-current="${m.c === current}"><b>${esc(m.c)}</b><span><i>${esc(m.r.replaceAll('.', ''))}</i><i>${esc(m.m)}</i></span></button></li>`).join('');
   $('results').scrollTop = 0;
 }
-list.onclick = e => { const b = e.target.closest('button'); if (b) open((e.detail && aimed) || b.dataset.c); aimed = null; };
+list.onclick = e => {
+  const b = e.target.closest('button'), c = b && ((e.detail && aimed) || b.dataset.c); aimed = null; if (!c) return;
+  const m = matches.length && [...matches, ...before || []].find(o => o.c === c); if (m) remember(m); open(c); // picking from the history leaves its order alone
+};
 
 // ---------- Stroke numbers ----------
 // Where to put each stroke's number: beside its first point, clear of the ink and of the other numbers. Strokes are [x,y,...] in

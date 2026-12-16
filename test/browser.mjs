@@ -16,7 +16,7 @@ const draw = async (strokes, box) => { const r = JSON.parse(await ev('JSON.strin
 const tops = () => ev('[...document.querySelectorAll("#list b")].slice(0,8).map(b=>b.textContent).join("")');
 try {
   await c('Page.enable'); await c('Runtime.enable'); await c('Log.enable'); await c('Network.enable'); await c('Emulation.setTouchEmulationEnabled', { enabled: true }); await size(390, 844);
-  await c('Page.addScriptToEvaluateOnNewDocument', { source: 'window.shares = []; window.Worker = class extends Worker { constructor(...a) { super(...a); this.addEventListener("message", e => { if (e.data.done) shares.push(e.data.redrawn); }); } };' });
+  await c('Page.addScriptToEvaluateOnNewDocument', { source: 'window.confirm = () => true; window.shares = []; window.Worker = class extends Worker { constructor(...a) { super(...a); this.addEventListener("message", e => { if (e.data.done) shares.push(e.data.redrawn); }); } };' });
   await c('Page.navigate', { url }); await sleep(1500); await shot('1-empty');
   for (let i = 0; i < 60 && (await ev('document.documentElement.dataset.offline')) !== 'ready'; i++) await sleep(500);
   check('saved for offline', (await ev('document.documentElement.dataset.offline')) === 'ready'); check('start screen is just the title', (await ev('document.getElementById("hint").innerText.trim()')) === 'draw a kanji'); await shot('1-empty');
@@ -63,6 +63,18 @@ try {
   check('diagram numbers every stroke', await ev('[...document.querySelectorAll("#anim text")].map(t=>t.textContent).join()===[1,2,3,4,5,6,7,8,9,10].join()'));
   check('links', true, await ev('[...document.querySelectorAll(".links a")].map(a=>decodeURI(a.href)).join("  ")'));
   await ev('history.back()'); await sleep(500); check('back returns to the drawing', await ev('document.getElementById("detail").hidden && document.querySelectorAll("#list li").length > 0'));
+  // The history: what was picked from matches, newest first, kept when the app is closed, and unchanged by looking something up in it.
+  const reopen = async () => { await ev('sessionStorage.clear()'); await c('Page.navigate', { url: 'about:blank' }); await c('Page.navigate', { url }); await sleep(1500); }, pick = async n => { await ev(`document.querySelectorAll("#list button")[${n}].click()`); await sleep(700); };
+  await reopen(); const kept = await tops(); check('the history survives closing the app', kept.length > 0 && kept.includes('悩') && (await ev('!document.getElementById("past").hidden && !document.getElementById("hint").hidden')), kept);
+  for (const f of ['takara', 'ha', 'onna', 'line']) { const s = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, `sample-${f}.json`))); await draw(s.strokes, s.box); await pick(0); await ev('history.back()'); await sleep(400); await ev('document.getElementById("clear").click()'); }
+  t = await tops(); check('picked kanji go on top of the history', t === '丨女派宝' + kept, t); await shot('10-history');
+  const opened = async n => { await pick(n); const o = await ev('document.getElementById("copy").textContent'); await ev('history.back()'); await sleep(400); return o; }; check('the history opens kanji and keeps its order', (await opened(2)) === 'Copy 派' && (await tops()) === t, await tops());
+  const ha2 = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'sample-ha.json'))); await draw(ha2.strokes, ha2.box); check('a drawing shows matches only', await ev('document.getElementById("past").hidden && document.getElementById("forget").hidden') && (await tops()) !== t, await tops());
+  await pick(0); await ev('history.back()'); await sleep(400); await ev('document.getElementById("clear").click()'); check('a kanji is in the history once', (await tops()) === '派丨女宝' + kept, await tops());
+  await size(1280, 800, false); await sleep(400); await shot('10-history-pc'); await size(320, 568); await sleep(400); await shot('10-history-small'); await size(390, 844);
+  await ev('document.getElementById("forget").click()'); await reopen(); check('the history can be cleared', (await tops()) === '' && (await ev('document.getElementById("hint").innerText.trim()')) === 'draw a kanji');
+  await draw(sample, [12, 15, 376]);
+  // After two pinches headless Chrome passes no more touches on to a newly opened page, so nothing below opens the page again.
   const pinch = async (x, y, dx) => { const P = d => [{ x: x - d, y, id: 1 }, { x: x + d, y, id: 2 }]; await c('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: P(20) }); for (let d = 20; d <= dx; d += 10) { await c('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: P(d) }); await sleep(16); } await c('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await sleep(300); };
   await pinch(195, 200, 150); await pinch(195, 600, 150); check('pinching does not zoom', Math.abs(await ev('visualViewport.scale') - 1) < .01, await ev('visualViewport.scale'));
   await sleep(1200); await ev('document.getElementById("results").scrollTop = 0'); const finger = (type, y) => c('Input.dispatchTouchEvent', { type, touchPoints: y ? [{ x: 195, y }] : [] });
