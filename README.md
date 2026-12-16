@@ -22,6 +22,12 @@ too long or too short still finds its own line. The kanji is stretched and then 
 still doesn't line up is the cost. One missing line costs more than the same gap spread thinly over the whole kanji. How
 the drawing was split into strokes has no effect.
 
+Those quick results show first. Then a deeper search looks at two and a half times as many kanji and redraws each one onto
+the drawing: every stroke may move, turn and change size, from two different starting points (one in Shape mode), followed
+by a last gentle bend. The score counts what still doesn't line up and how far the strokes had to go. Its weights (`W`)
+were fitted on distorted kanji, and the final order is half the quick search's and half the deeper one's. Everything runs
+in a worker in short slices, so the page never waits for it and a new stroke cuts it short.
+
 ## Working on it
 
 `src/` is the app, `docs/` is the built copy that GitHub Pages serves.
