@@ -21,10 +21,13 @@
     <div id="hint">
       <h1>draw a kanji</h1>
       <p id="status"></p>
-      <h2 id="past" hidden>history</h2>
     </div>
     <ol id="list" lang="ja"></ol>
-    <button id="forget" hidden>Clear history</button>
+    <div id="past" hidden>
+      <h2>history</h2>
+      <ol id="drawings"></ol>
+      <button id="forget">Clear history</button>
+    </div>
   </section>
   <section id="draw">
     <canvas id="pad" aria-label="Drawing area"></canvas>
