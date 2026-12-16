@@ -3,7 +3,6 @@ const $ = id => document.getElementById(id), store = { get: k => { try { return 
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const pad = $('pad'), ctx = pad.getContext('2d'), list = $('list'), detail = $('detail'), wide = matchMedia('(min-width: 860px)'), still = matchMedia('(prefers-reduced-motion: reduce)');
 const CHUNK = 200;
-const modes = [...document.querySelectorAll('[name=mode]')], mode = () => modes.find(m => m.checked).value, saved = modes.find(m => m.value === store.get('mode')); if (saved) saved.checked = true;
 let strokes = [], live = null, request = 0, matches = [], current = null;
 
 // ---------- No zooming ----------
@@ -12,11 +11,6 @@ for (const t of ['gesturestart', 'gesturechange', 'gestureend', 'dblclick']) doc
 for (const t of ['touchstart', 'touchmove']) document.addEventListener(t, e => { if (e.touches.length > 1 && e.cancelable) e.preventDefault(); }, { passive: false });
 const viewport = document.querySelector('meta[name=viewport]'), unzoom = () => { if (visualViewport.scale > 1.01) { const c = viewport.content; viewport.content = c + ', minimum-scale=1'; setTimeout(() => viewport.content = c, 100); } };
 if (window.visualViewport) { visualViewport.addEventListener('resize', unzoom); addEventListener('pageshow', unzoom); }
-
-// ---------- Help ----------
-const help = on => { $('buttons').hidden = !on; $('help').textContent = on ? 'Hide help' : 'Show help'; $('help').setAttribute('aria-expanded', on); };
-$('help').onclick = () => { const on = $('buttons').hidden; store.set('help', on ? 'shown' : 'hidden'); help(on); };
-help(store.get('help') !== 'hidden');
 
 // ---------- Settings ----------
 const mirror = on => { document.documentElement.classList.toggle('mirrored', on); $('mirror').checked = on; };
@@ -36,7 +30,7 @@ const find = c => new Promise(r => { finds.set(c, r); worker.postMessage({ find:
 function recognise() {
   request++; $('undo').disabled = $('clear').disabled = !strokes.length; keep();
   try { sessionStorage.setItem('strokes', JSON.stringify(strokes)); sessionStorage.setItem('started', started); } catch {}
-  if (strokes.length) worker.postMessage({ id: request, strokes, mode: mode(), at: performance.timeOrigin + performance.now() }); else { matches = []; showList(); }
+  if (strokes.length) worker.postMessage({ id: request, strokes, at: performance.timeOrigin + performance.now() }); else { matches = []; showList(); }
 }
 // The quick matches show first. A moment later the deeper search may reorder them. Unless that's almost at once, cards slide to
 // their new places. Nothing moves under a finger, and a tap that lands just after a change still opens the card that was there before it.
@@ -130,7 +124,6 @@ new ResizeObserver(() => { const s = Math.round(pad.clientWidth * (devicePixelRa
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => paint());
 const undo = () => { if (strokes.length) { strokes.pop(); started ||= Date.now(); paint(); recognise(); } }, clear = () => { strokes = []; started = 0; paint(); recognise(); };
 $('undo').onclick = undo; $('clear').onclick = clear;
-$('modes').onchange = () => { store.set('mode', mode()); recognise(); };
 addEventListener('keydown', e => { if ((e.key === 'z' && (e.ctrlKey || e.metaKey)) || e.key === 'Backspace') { e.preventDefault(); undo(); } else if (e.key === 'Escape') { if ($('settings').matches(':popover-open')) return; if (!wide.matches && !detail.hidden) close(); else clear(); } });
 
 // ---------- Details ----------

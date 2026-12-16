@@ -1,10 +1,9 @@
-# Kanji Draw
+# draw a kanji!
 
 Draw a kanji you don't recognise and find out what it is: https://rbxxaxa.github.io/mira-kanji-draw/
 
-- Matches 6,414 kanji and lists the closest first. Stroke order, stroke direction, joined strokes and a missing stroke
-  are all tolerated. "In order" makes order count. "Shape", the default, ignores the strokes and compares only the
-  finished picture.
+- Matches 6,414 kanji and lists the closest first. It compares the shape of the finished drawing, so stroke order, stroke
+  direction and joined strokes make no difference.
 - Tapping a match shows its stroke order, meanings, readings and common words, with links to Jisho and Takoboto.
 - With nothing drawn, the start screen shows your last 500 drawings, newest first. Only the strokes are kept, on the device.
   Tapping a drawing puts it back on the pad and searches again.
@@ -16,14 +15,11 @@ Draw a kanji you don't recognise and find out what it is: https://rbxxaxa.github
 1. **A small neural network looks at the drawing as a picture** (`src/network.js`) and says how likely each of the 6,414
    kanji is. It sees only where the lines are and which way they run, so stroke order and how the lines were split into
    strokes make no difference. The 80 most likely kanji go on to the next step.
-2. **Each of those is compared with the drawing** (`src/recogniser.js`). Strokes and In order pair the drawn strokes with
-   the kanji's strokes at the lowest total cost (Hungarian algorithm), allowing joined, split and missing strokes, then
-   nudge the kanji towards the drawing and score it again. Every mode also compares the ink: about 70 evenly spaced
-   points on each side look for their nearest partners, and the kanji is stretched and gently bent to fit. What still
-   doesn't line up is the cost. This gives the quick results, which show first.
-3. **Each one is redrawn onto the drawing**: every stroke may move, turn and change size, from two different starting points
-   (one in Shape mode), followed by a last gentle bend. The score counts what still doesn't line up and how far the strokes
-   had to go. This gives the final order.
+2. **Each of those is compared with the drawing** (`src/recogniser.js`). About 70 evenly spaced points on each side look for
+   their nearest partners, and the kanji is stretched and gently bent to fit. What still doesn't line up is the cost. This
+   gives the quick results, which show first.
+3. **Each one is redrawn onto the drawing**: every stroke may move, turn and change size, followed by a last gentle bend.
+   The score counts what still doesn't line up and how far the strokes had to go. This gives the final order.
 
 What the network said counts in both lists, next to the measures from the comparison. How much each one counts (`QUICK` and
 `W`) was fitted on distorted drawings.
@@ -39,8 +35,9 @@ KanjiVG has each kanji in one shape, as it's written by hand. In print some stro
 right of 派 is short and steep by hand, but long and almost level in print, and many people draw it that way. So the
 network learned from KanjiVG and eight fonts. `training/` has the scripts:
 
-1. `lines.py` thins every kanji of a font down to lines, and `strokes.cjs` redraws KanjiVG's strokes in that font's shape, so
-   that each shape comes with real strokes. `parts.py` finds which strokes belong to which part of a kanji.
+1. `lines.py` thins every kanji of a font down to lines, and `strokes.cjs` (with `pairs.cjs`) redraws KanjiVG's strokes in
+   that font's shape, so that each shape comes with real strokes. `parts.py` finds which strokes belong to which part of a
+   kanji.
 2. `forms.py` collects all those shapes, about 109,000, and `train.py` trains on endless distorted copies of them, made on
    the graphics card: parts and strokes move, turn and change size, strokes get joined or left out, and the whole drawing
    is bent, stretched and tilted.

@@ -1,6 +1,6 @@
 // Redraws every kanji's own strokes (KanjiVG) in the shape a font gives them, so that print forms come with real strokes too.
 // node strokes.cjs <font name> : lines/<font>.json -> strokes/<font>.json
-const fs=require('fs'),R=require('../src/recogniser.js'),E=require('../docs/kanji.json'),g=R.debug;try{require('os').setPriority(10)}catch{}
+const fs=require('fs'),R=require('../src/recogniser.js'),E=require('../docs/kanji.json'),g={...R.debug,...require('./pairs.cjs')};try{require('os').setPriority(10)}catch{}
 fs.mkdirSync('strokes',{recursive:true});const name=process.argv[2],L=JSON.parse(fs.readFileSync(`lines/${name}.json`)),out={},bad=[];
 for(const e of E){const c=e[0];if(!L[c])continue;const font=g.decode(L[c]),own=g.decode(e[1]),A=g.ink(font),P=g.ink(own),id=g.owners(own),S=own.length,idA=g.owners(font),toB=new Int32Array(A.length/4),toA=new Int32Array(P.length/4),d=g.polylines(A,idA,font.length);let best,low=9;
  for(const start of [0,1]){let G=P;g.inkCost(A,G,toB,toA);for(let k=0;k<2;k++){G=g.inkFit(A,G,toB,toA);g.inkCost(A,G,toB,toA)}if(start)g.inkCost(A,g.onPairs(d,G,id,S),toB,toA);let Z;

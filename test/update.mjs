@@ -27,7 +27,7 @@ try {
   const until = async (f, s = 20) => { for (let i = 0; i < s * 5; i++) { if (await f().catch(() => false)) return true; await sleep(200); } return false; }, kb = () => Math.round(bytes / 1024) + ' kB in ' + asked.length + ' files';
   const reopen = `performance.now = (now => () => now() + 60000)(performance.now.bind(performance)); document.dispatchEvent(new Event('visibilitychange'))`; // what a phone does when the app comes back: no page load
   const ha = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'sample-ha.json')));
-  await c('Page.navigate', { url }); await until(() => ev('document.documentElement.dataset.offline === "ready"')); await ev('document.querySelector("[name=mode][value=shape]").click()'); await draw(ha.strokes, ha.box); console.log('     older version:', await tops());
+  await c('Page.navigate', { url }); await until(() => ev('document.documentElement.dataset.offline === "ready"')); await ev('document.querySelector("[name=mode][value=shape]")?.click()'); await draw(ha.strokes, ha.box); console.log('     older version:', await tops());
 
   dir = today; bytes = 0; asked = []; broken = 'helper.js'; await c('Page.navigate', { url: url + '?1' }); await sleep(3000); check('a download that breaks off leaves the older version working', !(await version()).split(',').every(v => v === served(today)) && (await tops()).length > 4, kb());
   broken = null; bytes = 0; asked = []; await c('Page.navigate', { url: url + '?2' }); check('the next opening finishes it', await until(async () => (await version()) === served(today)), kb() + ' ' + asked.join(' ')); await sleep(500);

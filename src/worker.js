@@ -20,25 +20,25 @@ function addHelper(port) {
 }
 // The redrawing, shared with the helpers: everyone takes the next few most likely kanji until all are done or the time is up.
 async function deeper(data, list) {
-  const { id, strokes, mode, at } = data, until = at + LIMIT, found = new Map(), queue = list.map(e => e.i), state = {}; let asked = 0;
+  const { id, strokes, at } = data, until = at + LIMIT, found = new Map(), queue = list.map(e => e.i), state = {}; let asked = 0;
   const next = () => { const part = latest === data && (now() < until || asked < LEAST) ? queue.splice(0, PART) : []; asked += part.length; return part; }, keep = all => { for (const [i, f] of all) found.set(i, f); };
-  const feed = async h => { await h.last; for (let part; (part = next()).length;) keep(await h.ask({ id, strokes, mode, list: part.map(i => [i, E[i][1]]) })); };
-  const own = async () => { for (let part; (part = next()).length; await breathe()) { const work = rec.redraws(strokes, { mode, list: part, state }); let r; do r = work.next(); while (!r.done); keep(r.value); } };
+  const feed = async h => { await h.last; for (let part; (part = next()).length;) keep(await h.ask({ id, strokes, list: part.map(i => [i, E[i][1]]) })); };
+  const own = async () => { for (let part; (part = next()).length; await breathe()) { const work = rec.redraws(strokes, { list: part, state }); let r; do r = work.next(); while (!r.done); keep(r.value); } };
   await Promise.race([Promise.all([own(), ...helpers.map(feed)]), new Promise(r => setTimeout(r, Math.max(0, until - now()) + 100))]); // a helper that never answers can't hold up the list
-  return latest === data ? { list: rec.judge(list, found, mode), redrawn: found.size / list.length } : null;
+  return latest === data ? { list: rec.judge(list, found), redrawn: found.size / list.length } : null;
 }
 // Practise on a made-up drawing while nothing is drawn yet, so that the first stroke is as quick as the rest.
 async function warm() {
   await breathe(); let mine = null; const strokes = [[10, 10, 10, 90], [10, 10, 90, 10, 90, 90], [10, 50, 90, 50], [10, 90, 90, 90]];
-  for (let i = 0; i < 8; i++) for (const mode of ['strokes', 'shape']) {
-    if (latest !== mine) return; latest = mine = { id: `practice ${i} ${mode}`, strokes, mode, at: now() + 1000 }; const list = await run(rec.search(strokes, { mode }), mine); if (!list || !await deeper(mine, list)) return;
+  for (let i = 0; i < 8; i++) {
+    if (latest !== mine) return; latest = mine = { id: `practice ${i}`, strokes, at: now() + 1000 }; const list = await run(rec.search(strokes), mine); if (!list || !await deeper(mine, list)) return;
   }
 }
 onmessage = async ({ data }) => {
   if (data.helper) { addHelper(data.helper); return; }
   if (data.find) { await ready; postMessage({ found: data.find, i: E ? E.findIndex(e => e[0] === data.find) : -1 }); return; }
   latest = data; await ready; await breathe(); if (!rec || latest !== data) return;
-  const { id, strokes, mode } = data, list = await run(rec.search(strokes, { mode }), data); if (!list) return;
+  const { id, strokes } = data, list = await run(rec.search(strokes), data); if (!list) return;
   postMessage({ id, list: list.slice(0, 40).map(item) });
   const better = await deeper(data, list); if (better) postMessage({ id, list: better.list.slice(0, 40).map(item), done: true, redrawn: better.redrawn });
 };
