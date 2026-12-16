@@ -16,11 +16,13 @@ const draw = async (strokes, box) => { const r = JSON.parse(await ev('JSON.strin
 const tops = () => ev('[...document.querySelectorAll("#list b")].slice(0,8).map(b=>b.textContent).join("")');
 try {
   await c('Page.enable'); await c('Runtime.enable'); await c('Log.enable'); await c('Network.enable'); await c('Emulation.setTouchEmulationEnabled', { enabled: true }); await size(390, 844);
+  await c('Page.addScriptToEvaluateOnNewDocument', { source: 'window.shares = []; window.Worker = class extends Worker { constructor(...a) { super(...a); this.addEventListener("message", e => { if (e.data.done) shares.push(e.data.redrawn); }); } };' });
   await c('Page.navigate', { url }); await sleep(1500); await shot('1-empty');
   for (let i = 0; i < 60 && (await ev('document.documentElement.dataset.offline')) !== 'ready'; i++) await sleep(500);
   check('saved for offline', (await ev('document.documentElement.dataset.offline')) === 'ready'); check('start screen is just the title', (await ev('document.getElementById("hint").innerText.trim()')) === 'draw a kanji'); await shot('1-empty');
+  const first = ev(`new Promise(r => { let t0; document.getElementById('pad').addEventListener('pointerup', () => t0 = performance.now(), { capture: true, once: true }); let n = 0; new MutationObserver((_, o) => { if (++n === 2) { o.disconnect(); r(Math.round(performance.now() - t0)); } }).observe(document.getElementById('list'), { childList: true }); })`);
   const sample = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'sample-nayamu.json'))).strokes;
-  await draw(sample, [12, 15, 376]); let t = await tops(); check('rough 悩 comes first', t.startsWith('悩'), t); await shot('2-matches');
+  await draw(sample.slice(0, 1), [12, 15, 376]); console.log('     final list after the very first stroke:', await first, 'ms'); await draw(sample.slice(1), [12, 15, 376]); let t = await tops(); check('rough 悩 comes first', t.startsWith('悩'), t); await shot('2-matches');
   await ev('document.getElementById("undo").click()'); await sleep(700); check('undo removes a stroke', JSON.parse(await ev('sessionStorage.getItem("strokes")')).length === 9, await tops());
   await ev('document.getElementById("clear").click()'); await sleep(300); check('clear empties the list', (await tops()) === '');
   const onna = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'sample-onna.json')));
@@ -34,6 +36,11 @@ try {
   check('the list waits while a finger is on it', hold[0] === 1 && hold[1] === 2, hold.join());
   const quickly = JSON.parse(await ev(`(async () => { ${redo} for (let i = 0; i < 6; i++) { await new Promise(r => setTimeout(r, 60)); document.querySelector('[name=mode][value=' + (i % 2 ? 'shape' : 'order') + ']').click(); } const t1 = performance.now(); await new Promise(r => setTimeout(r, 1500)); return JSON.stringify([seen.length, Math.round(seen.filter(s => s[0] > t1)[0][0] - t1)]); })()`));
   check('a newer drawing cuts the search short', quickly[1] < 400, `first list ${quickly[1]} ms after the last change`);
+  const times = []; await ev(`document.getElementById('pad').addEventListener('pointerup', () => { seen.length = 0; window.lifted = performance.now(); }, true);`);
+  for (const m of ['strokes', 'order', 'shape']) { await ev(`document.getElementById('clear').click(); document.querySelector('[name=mode][value=${m}]').click(); shares.length = 0`); const all = [];
+    for (const f of ['nayamu', 'takara', 'kinoko', 'onna']) { const s = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, `sample-${f}.json`))); for (const one of s.strokes) { await draw([one], s.box ?? [12, 15, 376]); all.push(await ev('seen.length === 2 ? seen[1][0] - lifted : 1e9')); } await ev('document.getElementById("clear").click()'); }
+    all.sort((a, b) => a - b); times.push(all.at(-1)); console.log('     final list after a stroke,', m + ':', 'middle', Math.round(all[all.length >> 1]), 'ms, slowest', Math.round(all.at(-1)), 'ms, of', all.length, '| share of the kanji redrawn in time: lowest', (await ev('Math.min(...shares)')).toFixed(2), 'average', (await ev('shares.reduce((a, b) => a + b) / shares.length')).toFixed(2)); }
+  check('the final list is there within 200 ms of every stroke', Math.max(...times) <= 200);
   await ev('document.getElementById("clear").click()'); const kinoko = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'sample-kinoko.json')));
   await draw(kinoko.strokes, kinoko.box); await sleep(900); t = await tops(); check('苜 comes first and 茸 is in the top 8 by shape', t.startsWith('苜') && t.slice(0, 8).includes('茸'), t); await shot('8-kinoko');
   await ev('document.getElementById("clear").click()'); const takara = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'sample-takara.json')));

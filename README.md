@@ -28,6 +28,10 @@ by a last gentle bend. The score counts what still doesn't line up and how far t
 were fitted on distorted kanji, and the final order is half the quick search's and half the deeper one's. Everything runs
 in a worker in short slices, so the page never waits for it and a new stroke cuts it short.
 
+The final list should be there within 0.2 seconds of a stroke. `src/simd.js` does the two busiest loops in WebAssembly (with
+plain loops as the fallback), `src/helper.js` runs in up to three more workers that share the redrawing, and
+`src/worker.js` stops redrawing 150 ms after the stroke and ranks what it has, most likely kanji first.
+
 ## Working on it
 
 `src/` is the app, `docs/` is the built copy that GitHub Pages serves.
@@ -37,7 +41,8 @@ in a worker in short slices, so the page never waits for it and a new stroke cut
   `kanjidic2-en-*.json.tgz` (jmdict-simplified), `JMdict_e.gz`, and `kanji-data.json` (davidluzgouveia/kanji-data).
 - `python tools/icons.py` redraws the icons (needs Pillow).
 - `node test/bench.cjs` measures accuracy on distorted kanji and the hand-drawn samples.
-- `node test/browser.mjs <url>` runs the app in headless Chrome at iPhone size, including offline.
+- `node test/simd.cjs` checks the WebAssembly loops against plain ones.
+- `node test/browser.mjs <url>` runs the app in headless Chrome at iPhone size, including offline and the 0.2 second limit.
 
 ## Data and licences
 

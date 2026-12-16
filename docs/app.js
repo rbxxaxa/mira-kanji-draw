@@ -18,22 +18,24 @@ const worker = new Worker('worker.js'), finds = new Map();
 worker.onmessage = ({ data }) => {
   if (data.error) $('status').textContent = 'The kanji data could not be loaded. Check your connection and reopen the app.';
   if (data.found) { finds.get(data.found)?.(data.i); finds.delete(data.found); }
-  if (data.id === request && strokes.length) { if (data.done) better(data.list); else { matches = data.list; showList(); } for (const m of data.list.slice(0, 3)) info(m.i).catch(() => {}); }
+  if (data.id === request && strokes.length) { if (data.done) better(data.list); else { matches = data.list; showList(); shown = performance.now(); } for (const m of data.list.slice(0, 3)) info(m.i).catch(() => {}); }
 };
+// Helpers take a share of the deeper search. Each gets its own line to the worker.
+for (let n = Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 4) - 2)); n--;) { const line = new MessageChannel(); worker.postMessage({ helper: line.port1 }, [line.port1]); new Worker('helper.js').postMessage(line.port2, [line.port2]); }
 const find = c => new Promise(r => { finds.set(c, r); worker.postMessage({ find: c }); });
 function recognise() {
   request++; $('undo').disabled = $('clear').disabled = !strokes.length;
   try { sessionStorage.setItem('strokes', JSON.stringify(strokes)); } catch {}
-  if (strokes.length) worker.postMessage({ id: request, strokes, mode: mode() }); else { matches = []; showList(); }
+  if (strokes.length) worker.postMessage({ id: request, strokes, mode: mode(), at: performance.timeOrigin + performance.now() }); else { matches = []; showList(); }
 }
-// The quick matches show first. A moment later the deeper search may reorder them, so cards slide to their new places, nothing
-// moves under a finger, and a tap that lands just after a change still opens the card that was there before it.
-let holding = false, held = null, before = null, changed = -1e9, aimed = null;
+// The quick matches show first. A moment later the deeper search may reorder them. Unless that's almost at once, cards slide to
+// their new places. Nothing moves under a finger, and a tap that lands just after a change still opens the card that was there before it.
+let shown = 0, holding = false, held = null, before = null, changed = -1e9, aimed = null;
 function better(next) {
   if (holding) { held = { next, id: request }; return; }
   const top = $('results').scrollTop, focus = document.activeElement?.dataset?.c, at = () => new Map([...list.children].map(li => [li.firstChild.dataset.c, li])), box = li => [li.offsetLeft, li.offsetTop], was = new Map([...at()].map(([c, li]) => [c, box(li)]));
   if (next.some((m, i) => m.c !== matches[i]?.c)) { before = matches; changed = performance.now(); } matches = next; showList(); $('results').scrollTop = top;
-  for (const [c, li] of at()) { if (c === focus) li.firstChild.focus({ preventScroll: true }); if (still.matches) continue; const a = was.get(c), b = box(li); if (!a) li.animate([{ opacity: 0 }, { opacity: 1 }], 160); else if (a[0] !== b[0] || a[1] !== b[1]) li.animate([{ transform: `translate(${a[0] - b[0]}px,${a[1] - b[1]}px)` }, { transform: 'none' }], { duration: 200, easing: 'ease-out' }); }
+  for (const [c, li] of at()) { if (c === focus) li.firstChild.focus({ preventScroll: true }); if (still.matches || performance.now() - shown < 200) continue; const a = was.get(c), b = box(li); if (!a) li.animate([{ opacity: 0 }, { opacity: 1 }], 160); else if (a[0] !== b[0] || a[1] !== b[1]) li.animate([{ transform: `translate(${a[0] - b[0]}px,${a[1] - b[1]}px)` }, { transform: 'none' }], { duration: 200, easing: 'ease-out' }); }
 }
 list.onpointerdown = e => { const li = e.target.closest('li'); holding = true; aimed = li && performance.now() - changed < 250 ? before[[...list.children].indexOf(li)]?.c : null; };
 for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => { if (holding) setTimeout(() => { holding = false; if (held?.id === request) better(held.next); held = null; }); });

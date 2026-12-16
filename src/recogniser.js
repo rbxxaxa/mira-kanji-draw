@@ -8,12 +8,14 @@
 // recognise() gives those quick results. deepen() then takes the closest kanji and redraws each one onto the drawing, letting
 // every stroke move, turn and change size, and scores both what still doesn't line up and how far the strokes had to go.
 const KanjiRecogniser = (() => {
+  const fast = (typeof KanjiSimd !== 'undefined' ? KanjiSimd : typeof require !== 'undefined' ? require('./simd.js') : () => null)(); // null: plain loops
+  const hypot = (x, y) => Math.sqrt(x * x + y * y); // several times faster than Math.hypot
   const N = 10, G = 8, O = 4, F = G * G * O;
   const P = { shortlist: 450, refine: 60, pos: .7, shape: 1.5, reverse: .1, miss: .45, missLen: .42, cap: 2.5, feat: 1.3, rare: .032, join: .08, order: .9, warp: .75, cnt: .013, temp: .05, ink: 4, inkTop: 60 };
 
   function resample(p, n = N) { // p: [x,y,x,y...]
     const m = p.length / 2, out = new Float32Array(n * 2); let L = 0; const cum = [0];
-    for (let i = 1; i < m; i++) cum.push(L += Math.hypot(p[2 * i] - p[2 * i - 2], p[2 * i + 1] - p[2 * i - 1]));
+    for (let i = 1; i < m; i++) cum.push(L += hypot(p[2 * i] - p[2 * i - 2], p[2 * i + 1] - p[2 * i - 1]));
     for (let k = 0, i = 1; k < n; k++) {
       const t = L * k / (n - 1); if (L < 1e-9) { out[2 * k] = p[0]; out[2 * k + 1] = p[1]; continue; }
       while (i < m - 1 && cum[i] < t) i++;
@@ -22,7 +24,7 @@ const KanjiRecogniser = (() => {
     }
     out.len = L; return out;
   }
-  const lengthOf = s => { let L = 0; for (let i = 2; i < s.length; i += 2) L += Math.hypot(s[i] - s[i - 2], s[i + 1] - s[i - 1]); return L; };
+  const lengthOf = s => { let L = 0; for (let i = 2; i < s.length; i += 2) L += hypot(s[i] - s[i - 2], s[i + 1] - s[i - 1]); return L; };
   // Centre on the ink and scale by its spread, keeping some of the original aspect ratio so that 一 stays flat.
   function normalise(strokes) {
     let W = 0, mx = 0, my = 0; const w = strokes.map(s => (s.len ?? lengthOf(s)) + 1e-3), tot = w.reduce((a, b) => a + b, 0);
@@ -36,7 +38,7 @@ const KanjiRecogniser = (() => {
   function features(strokes, out, at) {
     const f = new Float32Array(F);
     for (const s of strokes) for (let j = 0; j < s.length - 2; j += 2) {
-      const dx = s[j + 2] - s[j], dy = s[j + 3] - s[j + 1], L = Math.hypot(dx, dy) + 1e-3;
+      const dx = s[j + 2] - s[j], dy = s[j + 3] - s[j + 1], L = hypot(dx, dy) + 1e-3;
       const a = (Math.atan2(dy, dx) / Math.PI * O + 2 * O) % O, a0 = Math.floor(a) % O, a1 = (a0 + 1) % O, fa = a - Math.floor(a);
       const gx = ((s[j] + s[j + 2]) / 2 + 2) / 4 * G - .5, gy = ((s[j + 1] + s[j + 3]) / 2 + 2) / 4 * G - .5, w = L + .04;
       for (let y = Math.floor(gy) - 1; y <= Math.floor(gy) + 2; y++) for (let x = Math.floor(gx) - 1; x <= Math.floor(gx) + 2; x++) {
@@ -53,10 +55,10 @@ const KanjiRecogniser = (() => {
     const px = ca[0] - cb[0], py = ca[1] - cb[1]; let f = 0, r = 0;
     for (let j = 0; j < 2 * N; j += 2) {
       const ax = a[j] - ca[0], ay = a[j + 1] - ca[1], k = 2 * N - 2 - j;
-      f += Math.hypot(ax - b[j] + cb[0], ay - b[j + 1] + cb[1]); r += Math.hypot(ax - b[k] + cb[0], ay - b[k + 1] + cb[1]);
+      f += hypot(ax - b[j] + cb[0], ay - b[j + 1] + cb[1]); r += hypot(ax - b[k] + cb[0], ay - b[k + 1] + cb[1]);
     }
     r = r / N + P.reverse * (order ? 4 : 1) * Math.min(1, a.len); f /= N;
-    return Math.min(P.cap, P.pos * Math.hypot(px, py) + P.shape * Math.min(f, r));
+    return Math.min(P.cap, P.pos * hypot(px, py) + P.shape * Math.min(f, r));
   }
   // Hungarian algorithm on an n x m cost matrix, n <= m. Returns the column for each row.
   function assign(c, n, m) {
@@ -149,15 +151,22 @@ const KanjiRecogniser = (() => {
   // so a line drawn too long or too short still finds its own line. gaps() leaves it at 0 and returns [mean, root mean square].
   const gaps = (A, B, toB, toA) => { inkCost(A, B, toB, toA, 0); return last; }; let last;
   function inkCost(A, B, toB, toA, along = Q.along) {
-    const n = A.length / 4, m = B.length / 4, bestB = new Float32Array(m).fill(1e9), cap = Q.cap * Q.cap, L = along / 4; let sa = 0, sb = 0, ra = 0, rb = 0;
+    const n = A.length / 4, m = B.length / 4, cap = Q.cap * Q.cap, L = along / 4; let sa = 0, sb = 0, ra = 0, rb = 0;
+    const total = () => { sa /= n; sb /= m; last = [(sa + sb) / 2, (Math.sqrt(ra / n) + Math.sqrt(rb / m)) / 2]; return (1 - Q.worst) * (sa + sb) / 2 + Q.worst * Math.max(sa, sb); };
+    if (fast && n <= fast.MAX && m <= fast.MAX) {
+      fast.near(A, B, along, Q.ori); const v = fast.view;
+      for (let i = 0; i < n; i++) { const b = Math.max(0, Math.min(v.minA[i], cap)); ra += b; sa += Math.sqrt(b); toB[i] = v.toB[i]; }
+      for (let j = 0; j < m; j++) { const b = Math.max(0, Math.min(v.minB[j], cap)); rb += b; sb += Math.sqrt(b); toA[j] = v.toA[j]; }
+      return total();
+    }
+    const bestB = new Float32Array(m).fill(1e9);
     for (let i = 0; i < n; i++) {
       const x = A[4 * i], y = A[4 * i + 1], c = A[4 * i + 2], s = A[4 * i + 3]; let b = 1e9, bj = 0;
       for (let j = 0, k = 0; j < m; j++, k += 4) { const dx = x - B[k], dy = y - B[k + 1], u = dx * dx - dy * dy, v = 2 * dx * dy, r = dx * dx + dy * dy, d = r - L * (2 * r + u * (c + B[k + 2]) + v * (s + B[k + 3])) + Q.ori * (1 - c * B[k + 2] - s * B[k + 3]); if (d < b) { b = d; bj = j; } if (d < bestB[j]) { bestB[j] = d; toA[j] = i; } }
       toB[i] = bj; b = Math.max(0, Math.min(b, cap)); ra += b; sa += Math.sqrt(b);
     }
-    for (let j = 0; j < m; j++) { const b = Math.max(0, Math.min(bestB[j], cap)); rb += b; sb += Math.sqrt(b); } sa /= n; sb /= m;
-    last = [(sa + sb) / 2, (Math.sqrt(ra / n) + Math.sqrt(rb / m)) / 2];
-    return (1 - Q.worst) * (sa + sb) / 2 + Q.worst * Math.max(sa, sb);
+    for (let j = 0; j < m; j++) { const b = Math.max(0, Math.min(bestB[j], cap)); rb += b; sb += Math.sqrt(b); }
+    return total();
   }
   // Every third point, for a quick first look at all the kanji.
   const thin = p => { const o = new Float32Array(Math.ceil(p.length / 12) * 4); for (let j = 0, k = 0; j < p.length; j += 12, k += 4) o.set(p.subarray(j, j + 4), k); return o; };
@@ -174,16 +183,18 @@ const KanjiRecogniser = (() => {
   // Bend B smoothly towards its partners. A kanji with the drawing's structure then fits almost exactly, while one that only
   // has ink in similar places keeps its gaps and stray ends.
   function inkBend(A, B, toB, toA, soft) {
-    const n = A.length / 4, m = B.length / 4, vx = new Float32Array(m), vy = new Float32Array(m), w = new Float32Array(m), o = new Float32Array(B);
+    const n = A.length / 4, m = B.length / 4, vx = new Float32Array(m), vy = new Float32Array(m), w = new Float32Array(m);
     for (let j = 0; j < m; j++) { vx[j] = A[4 * toA[j]] - B[4 * j]; vy[j] = A[4 * toA[j] + 1] - B[4 * j + 1]; w[j] = 1; }
     for (let i = 0; i < n; i++) { const j = toB[i]; vx[j] += A[4 * i] - B[4 * j]; vy[j] += A[4 * i + 1] - B[4 * j + 1]; w[j]++; }
-    const k = -1 / (2 * soft * soft);
+    const k = -1 / (2 * soft * soft); if (fast && m <= fast.MAX) return fast.bend(B, vx, vy, w, k);
+    const o = new Float32Array(B);
     for (let j = 0; j < m; j++) { let x = 0, y = 0, s = 0; for (let l = 0; l < m; l++) { const g = Math.exp(k * ((B[4 * j] - B[4 * l]) ** 2 + (B[4 * j + 1] - B[4 * l + 1]) ** 2)); x += g * vx[l]; y += g * vy[l]; s += g * w[l]; } o[4 * j] += x / s; o[4 * j + 1] += y / s; }
     return o;
   }
 
   // ---------- Deeper search ----------
-  const D = { wide: 2.5, iters: 8, hold: [20, 4], stiff: [12, 2], soft: .45, dense: 3, mix: .5 };
+  // Redrawing more than the `redraw` most likely kanji made no difference to the results.
+  const D = { wide: 2.5, redraw: 80, iters: 8, hold: [20, 4], stiff: [12, 2], soft: .45, dense: 3, mix: .5 };
   // What each measure adds to the (negative log) odds. A and B are the mean gaps seen from the drawing and from the kanji, after
   // the strokes moved (1) and after a last gentle bend (2); rms2A is a root mean square; worst is the gap of the worst strokes.
   const W = {
@@ -196,7 +207,7 @@ const KanjiRecogniser = (() => {
   function thicken(P, id) { // D.dense times as many points, so that the gaps between points stop mattering
     const m = id.length, o = new Float32Array(m * D.dense * 4), own = new Int32Array(m * D.dense); let n = 0;
     for (let j = 0; j < m; j++) { const q = 4 * j, more = j + 1 < m && id[j + 1] === id[j];
-      for (let t = 0; t < (more ? D.dense : 1); t++) { const u = t / D.dense, v = more ? q + 4 : q, c = P[q + 2] * (1 - u) + P[v + 2] * u, s = P[q + 3] * (1 - u) + P[v + 3] * u, r = Math.hypot(c, s) || 1; o[4 * n] = P[q] + u * (P[v] - P[q]); o[4 * n + 1] = P[q + 1] + u * (P[v + 1] - P[q + 1]); o[4 * n + 2] = c / r; o[4 * n + 3] = s / r; own[n++] = id[j]; } }
+      for (let t = 0; t < (more ? D.dense : 1); t++) { const u = t / D.dense, v = more ? q + 4 : q, c = P[q + 2] * (1 - u) + P[v + 2] * u, s = P[q + 3] * (1 - u) + P[v + 3] * u, r = hypot(c, s) || 1; o[4 * n] = P[q] + u * (P[v] - P[q]); o[4 * n + 1] = P[q + 1] + u * (P[v + 1] - P[q + 1]); o[4 * n + 2] = c / r; o[4 * n + 3] = s / r; own[n++] = id[j]; } }
     return { p: o.slice(0, 4 * n), id: own.slice(0, n) };
   }
   // Turn the points of each stroke k by T[k] = [p, q, x, y, ox, oy]: scale and rotate by p + qi around (ox, oy), then move by (x, y).
@@ -218,16 +229,16 @@ const KanjiRecogniser = (() => {
   function onPairs(drawn, G, id, S) {
     const b = polylines(G, id, S), T = Array(S), n = 2 * N;
     for (const [i, k] of match(drawn, b, false).pairs) {
-      const q = b[k], p = drawn[i]; let f = 0, r = 0; for (let j = 0; j < n; j += 2) { f += Math.hypot(p[j] - q[j], p[j + 1] - q[j + 1]); r += Math.hypot(p[n - 2 - j] - q[j], p[n - 1 - j] - q[j + 1]); }
+      const q = b[k], p = drawn[i]; let f = 0, r = 0; for (let j = 0; j < n; j += 2) { f += hypot(p[j] - q[j], p[j + 1] - q[j + 1]); r += hypot(p[n - 2 - j] - q[j], p[n - 1 - j] - q[j + 1]); }
       const a = r < f ? [p[n - 2], p[n - 1], p[0], p[1]] : [p[0], p[1], p[n - 2], p[n - 1]], dx = q[n - 2] - q[0], dy = q[n - 1] - q[1], ex = a[2] - a[0], ey = a[3] - a[1], L = dx * dx + dy * dy + .02, ox = (q[0] + q[n - 2]) / 2, oy = (q[1] + q[n - 1]) / 2;
       T[k] = [(dx * ex + dy * ey + .02) / L, (dx * ey - dy * ex) / L, (a[0] + a[2]) / 2 - ox, (a[1] + a[3]) / 2 - oy, ox, oy];
     }
     return place(G, id, T);
   }
-  const seenA = new Float32Array(2048), seenB = new Float32Array(2048);
   function misfit(a, b, drawn, S) { // gaps between two thickened drawings: [mean A, mean B, rms A, worst strokes of B, worst of A]
-    const A = a.p, B = b.p, n = a.id.length, m = b.id.length; seenB.fill(9, 0, m);
-    for (let i = 0; i < n; i++) { const x = A[4 * i], y = A[4 * i + 1], c = A[4 * i + 2], s = A[4 * i + 3]; let best = 9; for (let j = 0, k = 0; j < m; j++, k += 4) { const dx = x - B[k], dy = y - B[k + 1], d = dx * dx + dy * dy + Q.ori * (1 - c * B[k + 2] - s * B[k + 3]); if (d < best) best = d; if (d < seenB[j]) seenB[j] = d; } seenA[i] = best; }
+    const A = a.p, B = b.p, n = a.id.length, m = b.id.length; let seenA, seenB;
+    if (fast && n <= fast.MAX && m <= fast.MAX) { fast.near(A, B, 0, Q.ori); seenA = fast.view.minA; seenB = fast.view.minB; }
+    else { seenA = new Float32Array(n); seenB = new Float32Array(m).fill(9); for (let i = 0; i < n; i++) { const x = A[4 * i], y = A[4 * i + 1], c = A[4 * i + 2], s = A[4 * i + 3]; let best = 9; for (let j = 0, k = 0; j < m; j++, k += 4) { const dx = x - B[k], dy = y - B[k + 1], d = dx * dx + dy * dy + Q.ori * (1 - c * B[k + 2] - s * B[k + 3]); if (d < best) best = d; if (d < seenB[j]) seenB[j] = d; } seenA[i] = best; } }
     const sum = (r, id, N) => { let t = 0, t2 = 0; const w = new Float64Array(N), c = new Float64Array(N); for (let i = 0; i < id.length; i++) { const x = Math.max(0, Math.min(r[i], 1.44)); t += Math.sqrt(x); t2 += x; w[id[i]] += x; c[id[i]]++; } return [t / id.length, Math.sqrt(t2 / id.length), Array.from(w, (x, k) => c[k] ? Math.sqrt(x / c[k]) : 0).sort((x, y) => y - x)]; };
     const [mA, rA, wA] = sum(seenA, a.id, drawn), [mB, , wB] = sum(seenB, b.id, S); return [mA, mB, rA, (wB[0] + (wB[1] ?? 0)) / 2, wA[0]];
   }
@@ -239,7 +250,7 @@ const KanjiRecogniser = (() => {
       for (let t = start ? D.iters >> 1 : 0; t < D.iters; t++) { const u = t / (D.iters - 1), at = ([a, b]) => a * (b / a) ** u; T = strokeFit(A, G, id, S, toB, toA, at(D.hold), at(D.stiff)); B = place(G, id, T); inkCost(A, B, toB, toA); }
       const one = misfit(d.thick, thicken(B, id), d.n, S); for (let k = 0; k < 2; k++) { B = inkBend(A, B, toB, toA, D.soft * .8 ** k); if (!k) inkCost(A, B, toB, toA); }
       const two = misfit(d.thick, thicken(B, id), d.n, S); let move = 0, turn = 0, size = 0;
-      for (const [p, q, x, y] of T) { move += Math.hypot(x, y); turn += Math.atan2(q, p) ** 2; size += Math.log(Math.hypot(p, q) + 1e-3) ** 2; }
+      for (const [p, q, x, y] of T) { move += hypot(x, y); turn += Math.atan2(q, p) ** 2; size += Math.log(hypot(p, q) + 1e-3) ** 2; }
       const f = [one[0], one[1], two[0], two[1], two[2], one[3], one[4], move / S, Math.sqrt(turn / S), Math.sqrt(size / S)], c = f.reduce((s, v, i) => s + v * w[FIT[i]], 0); if (c < low) { low = c; best = f; }
     }
     return best;
@@ -254,61 +265,80 @@ const KanjiRecogniser = (() => {
         this.strokes[t] = s; features(s, this.feat, t * F);
       });
     }
-    // Both searches are generators that pause between kanji. `wide` looks at more kanji, for deepen().
-    *shapes(strokes, limit, wide) {
+    // Work out every kanji's ink, which takes a moment the first time. Also a generator.
+    *prepare() {
+      if (this.ink) return; const T = this.entries.length, all = [], feat = new Float32Array(T * F);
+      for (let t = 0; t < T; t++) { const p = ink(decode(this.entries[t][1])); inkFeatures(p, feat, t * F); all.push(p); if (!(t % 50)) yield; }
+      if (this.ink) return; this.thin = all.map(thin); if (fast) { all.forEach(fast.keep); this.thin.forEach(fast.keep); } this.inkFeat = feat; this.ink = all;
+    }
+    // Both searches are generators that pause between kanji. `wide` looks at more kanji, for deepen(). `state` starts as {} and
+    // collects what was worked out for this drawing and mode, so that the deeper search doesn't repeat the quick one.
+    *shapes(strokes, limit, wide, state) {
       const T = this.entries.length;
-      if (!this.ink) { this.inkFeat = new Float32Array(T * F); this.ink = this.entries.map((e, t) => { const p = ink(decode(e[1])); inkFeatures(p, this.inkFeat, t * F); return p; }); this.thin = this.ink.map(thin); }
-      const A = ink(strokes), a = thin(A), toB = new Int32Array(A.length / 4), toA = new Int32Array(Q.points * 2 + 80), q = new Float32Array(F), coarse = []; inkFeatures(A, q, 0);
-      for (let t = 0; t < T; t++) { let d = 0; for (let i = 0, o = t * F; i < F; i++) { const x = q[i] - this.inkFeat[o + i]; d += x * x; } coarse.push([Q.mix * d + inkCost(a, this.thin[t], toB, toA), t, d]); }
-      coarse.sort((a, b) => a[0] - b[0]);
+      yield* this.prepare();
+      const known = state.shapes ??= { A: ink(strokes), coarse: [], first: new Map(), bent: new Map() }, { A, coarse, first, bent } = known, toB = new Int32Array(A.length / 4), toA = new Int32Array(Q.points * 2 + 80);
+      if (!coarse.length) { const a = thin(A), q = new Float32Array(F); inkFeatures(A, q, 0); for (let t = 0; t < T; t++) { let d = 0; for (let i = 0, o = t * F; i < F; i++) { const x = q[i] - this.inkFeat[o + i]; d += x * x; } coarse.push([Q.mix * d + inkCost(a, this.thin[t], toB, toA), t, d]); }
+      coarse.sort((a, b) => a[0] - b[0]); }
       const prior = t => Q.rare * Math.log2(1 + this.entries[t][4] / 400);
-      yield; const k = wide ? D.wide : 1; let list = coarse.slice(0, Q.shortlist * k).map(([, t, d]) => ({ i: t, d, cost: inkCost(A, this.ink[t], toB, toA) + Q.feat * .1 * d + prior(t) })).sort((a, b) => a.cost - b.cost).slice(0, Q.refine * k);
+      yield; const k = wide ? D.wide : 1; let list = coarse.slice(0, Q.shortlist * k).map(([, t, d]) => { if (!first.has(t)) first.set(t, inkCost(A, this.ink[t], toB, toA) + Q.feat * .1 * d + prior(t)); return { i: t, d, cost: first.get(t) }; }).sort((a, b) => a.cost - b.cost).slice(0, Q.refine * k);
       // The score is what still doesn't line up after bending. The root mean square makes one missing line count for more than
       // the same gap spread thinly over the whole kanji.
       for (const e of list) {
+        if (bent.has(e.i)) { e.cost = bent.get(e.i); continue; }
         yield; let B = this.ink[e.i]; inkCost(A, B, toB, toA); for (let k = 0; k < Q.rounds; k++) { B = inkFit(A, B, toB, toA); inkCost(A, B, toB, toA); }
         const C = B; for (let k = 0; k < Q.bend; k++) { B = inkBend(A, B, toB, toA, Q.soft * .8 ** k); if (k < Q.bend - 1) inkCost(A, B, toB, toA); }
-        const [avg, rms] = gaps(A, B, toB, toA); e.cost = Q.avg * avg + Q.rms * rms + Q.stiff * gaps(A, C, toB, toA)[1] + Q.grid * e.d + prior(e.i);
+        const [avg, rms] = gaps(A, B, toB, toA); e.cost = Q.avg * avg + Q.rms * rms + Q.stiff * gaps(A, C, toB, toA)[1] + Q.grid * e.d + prior(e.i); bent.set(e.i, e.cost);
       }
       return ranked(list.sort((a, b) => a.cost - b.cost), Q.temp, limit);
     }
     // strokes: array of [x,y,x,y,...]. mode: "strokes", "order" or "shape". Returns [{ i, cost, p }], best first.
     recognise(strokes, o) { return run(this.search(strokes, o)); }
-    *search(strokes, { mode = 'strokes', limit = 24, wide } = {}) {
-      if (mode === 'shape') return yield* this.shapes(strokes, limit, wide);
+    *search(strokes, { mode = 'strokes', limit = 24, wide, state = {} } = {}) {
+      if (mode === 'shape') return yield* this.shapes(strokes, limit, wide, state);
       const k = wide ? D.wide : 1;
       const order = mode === 'order';
-      const A = normalise(strokes.map(s => resample(s))), n = A.length, q = new Float32Array(F); features(A, q, 0);
-      const T = this.entries.length, coarse = [];
-      for (let t = 0; t < T; t++) {
+      const { A, coarse, first, again } = state.lines ??= { A: normalise(strokes.map(s => resample(s))), coarse: [], first: new Map(), again: new Map() }, n = A.length, T = this.entries.length;
+      if (!coarse.length) { const q = new Float32Array(F); features(A, q, 0); for (let t = 0; t < T; t++) {
         const m = this.strokes[t].length; if (m > n * 2 + 2 || n > m * 2 + 2) continue;
         let d = 0; for (let i = 0, o = t * F; i < F; i++) { const x = q[i] - this.feat[o + i]; d += x * x; }
         coarse.push([d + P.cnt * Math.abs(m - n), t, d]);
-      }
-      coarse.sort((a, b) => a[0] - b[0]);
+      } coarse.sort((a, b) => a[0] - b[0]); }
       const prior = t => P.rare * Math.log2(1 + this.entries[t][4] / 400);
       // The best shape matches join the shortlist, and every candidate's shape cost counts a little towards its place.
-      const byInk = new Map((yield* this.shapes(strokes, P.inkTop * k, wide)).map(e => [e.i, e.cost])), inkMax = Math.max(0, ...byInk.values()), inkCostOf = t => P.ink * ((byInk.get(t) ?? inkMax) - inkMax);
+      const byInk = new Map((yield* this.shapes(strokes, P.inkTop * k, wide, state)).map(e => [e.i, e.cost])), inkMax = Math.max(0, ...byInk.values()), inkCostOf = t => P.ink * ((byInk.get(t) ?? inkMax) - inkMax);
       const short = coarse.slice(0, P.shortlist * k), have = new Set(short.map(e => e[1])); for (const e of coarse.slice(P.shortlist * k)) if (byInk.has(e[1]) && !have.has(e[1])) short.push(e);
-      let list = []; for (const [, t, d] of short) { const r = match(A, this.strokes[t], order); list.push({ i: t, d, r, cost: r.cost + P.feat * d + prior(t) + inkCostOf(t) }); if (!(list.length % 8)) yield; }
+      let list = []; for (const [, t, d] of short) { if (!first.has(t)) first.set(t, match(A, this.strokes[t], order)); const r = first.get(t); list.push({ i: t, d, r, cost: r.cost + P.feat * d + prior(t) + inkCostOf(t) }); if (!(list.length % 8)) yield; }
       list.sort((a, b) => a.cost - b.cost);
-      list = list.slice(0, P.refine * k); for (const e of list) { const r = match(A, fit(A, this.strokes[e.i], e.r.pairs), order); e.cost = Math.min(r.cost + .05, e.r.cost) * .7 + e.r.cost * .3 + P.feat * e.d + prior(e.i) + inkCostOf(e.i); }
+      list = list.slice(0, P.refine * k); for (const e of list) { if (!again.has(e.i)) { yield; again.set(e.i, match(A, fit(A, this.strokes[e.i], e.r.pairs), order)); } const r = again.get(e.i); e.cost = Math.min(r.cost + .05, e.r.cost) * .7 + e.r.cost * .3 + P.feat * e.d + prior(e.i) + inkCostOf(e.i); }
       list.sort((a, b) => a.cost - b.cost);
       return ranked(list, P.temp, limit);
     }
-    // The slow, careful search. It's a generator so that the caller can stop between kanji when the drawing has changed. `list` is
-    // everything recognise() gave for the same drawing and mode. Returns the same kind of list.
-    *deepen(strokes, { mode = 'strokes', limit = 24, list, measures } = {}) {
-      const first = new Map((list ?? (yield* this.search(strokes, { mode, limit: 999 }))).map(e => [e.i, e.p])), all = yield* this.search(strokes, { mode, limit: 999, wide: true }), w = W[mode === 'shape' ? 'shape' : 'strokes'], A = ink(strokes), id = owners(strokes), n = strokes.length; yield;
-      const d = { A, n, toB: new Int32Array(A.length / 4), toA: new Int32Array(Q.points * 2 + 80), thick: thicken(A, id), lines: polylines(A, id, n) }, out = []; this.own ??= [];
-      for (const e of all) {
-        const S = this.strokes[e.i].length, own = this.own[e.i] ??= owners(decode(this.entries[e.i][1]));
-        const f = [e.cost, Math.log2(1 + this.entries[e.i][4] / 400), Math.abs(S - n), ...redraw(d, this.ink[e.i], own, S, w, mode === 'shape' ? 1 : 2)]; measures?.push([e.i, f]);
-        out.push({ i: e.i, cost: f.reduce((s, v, i) => s + v * w[NAMES[i]], 0) }); yield;
+    // The slow, careful search: look at more kanji, redraw each one onto the drawing, and judge again. `list` is everything
+    // search() gave for the same drawing, mode and state. Returns the same kind of list. worker.js runs the same three steps,
+    // but shares the second one out.
+    *deepen(strokes, { mode = 'strokes', limit = 24, list, state = {}, measures } = {}) {
+      const first = list ?? (yield* this.search(strokes, { mode, limit: 999, state })), all = yield* this.search(strokes, { mode, limit: 999, wide: true, state });
+      return this.judge(strokes, { mode, limit, first, all, found: new Map(yield* this.redraws(strokes, { mode, list: all.slice(0, D.redraw).map(e => e.i), state })), measures });
+    }
+    // Redraws the kanji with these numbers and returns [[number, FIT measures]]. Only needs their own entries.
+    *redraws(strokes, { mode, list, state }) {
+      const id = owners(strokes), n = strokes.length, A = state.shapes?.A ?? state.d?.A ?? ink(strokes), d = state.d ??= { A, n, toB: new Int32Array(A.length / 4), toA: new Int32Array(Q.points * 2 + 80), thick: thicken(A, id), lines: polylines(A, id, n) }, out = []; this.own ??= []; this.some ??= [];
+      for (const i of list) {
+        const own = this.own[i] ??= owners(decode(this.entries[i][1])), P = this.ink?.[i] ?? (this.some[i] ??= ink(decode(this.entries[i][1])));
+        out.push([i, redraw(d, P, own, own.at(-1) + 1, W[mode === 'shape' ? 'shape' : 'strokes'], mode === 'shape' ? 1 : 2)]); yield;
       }
-      // A kanji can earn its place through either search.
-      const deep = ranked(out.sort((a, b) => a.cost - b.cost), 1, out.length);
-      return deep.map(e => ({ ...e, p: (1 - D.mix) * e.p + D.mix * (first.get(e.i) ?? 0) })).sort((a, b) => b.p - a.p).slice(0, limit);
+      return out;
+    }
+    // The final order, from the quick search (`first`), the wider one (`all`) and the redrawn kanji (`found`).
+    judge(strokes, { mode, limit, first, all, found, measures }) {
+      const w = W[mode === 'shape' ? 'shape' : 'strokes'], quick = new Map(first.map(e => [e.i, e.p])), out = [];
+      for (const e of all) if (found.has(e.i)) {
+        const f = [e.cost, Math.log2(1 + this.entries[e.i][4] / 400), Math.abs(this.strokes[e.i].length - strokes.length), ...found.get(e.i)]; measures?.push([e.i, f]);
+        out.push({ i: e.i, cost: f.reduce((s, v, i) => s + v * w[NAMES[i]], 0) });
+      }
+      // A kanji can earn its place through either search. The ones that weren't redrawn only have the quick one.
+      const rest = all.filter(e => !found.has(e.i)).map(e => ({ i: e.i, cost: Infinity, p: 0 }));
+      return [...ranked(out.sort((a, b) => a.cost - b.cost), 1, out.length), ...rest].map(e => ({ ...e, p: (1 - D.mix) * e.p + D.mix * (quick.get(e.i) ?? 0) })).sort((a, b) => b.p - a.p).slice(0, limit);
     }
     deep(strokes, o) { return run(this.deepen(strokes, o)); }
     static P = P; static Q = Q; static D = D; static W = W; static NAMES = NAMES; static debug = { resample, normalise, features, F };
