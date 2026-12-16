@@ -18,6 +18,11 @@ const help = on => { $('buttons').hidden = !on; $('help').textContent = on ? 'Hi
 $('help').onclick = () => { const on = $('buttons').hidden; store.set('help', on ? 'shown' : 'hidden'); help(on); };
 help(store.get('help') !== 'hidden');
 
+// ---------- Settings ----------
+const mirror = on => { document.documentElement.classList.toggle('mirrored', on); $('mirror').checked = on; };
+$('mirror').onchange = e => { store.set('mirror', e.target.checked ? 'on' : 'off'); mirror(e.target.checked); };
+mirror(store.get('mirror') === 'on');
+
 // ---------- Recogniser ----------
 const worker = new Worker('worker.js'), finds = new Map();
 worker.onmessage = ({ data }) => {
@@ -126,7 +131,7 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => pain
 const undo = () => { if (strokes.length) { strokes.pop(); started ||= Date.now(); paint(); recognise(); } }, clear = () => { strokes = []; started = 0; paint(); recognise(); };
 $('undo').onclick = undo; $('clear').onclick = clear;
 $('modes').onchange = () => { store.set('mode', mode()); recognise(); };
-addEventListener('keydown', e => { if ((e.key === 'z' && (e.ctrlKey || e.metaKey)) || e.key === 'Backspace') { e.preventDefault(); undo(); } else if (e.key === 'Escape') { if (!wide.matches && !detail.hidden) close(); else clear(); } });
+addEventListener('keydown', e => { if ((e.key === 'z' && (e.ctrlKey || e.metaKey)) || e.key === 'Backspace') { e.preventDefault(); undo(); } else if (e.key === 'Escape') { if ($('settings').matches(':popover-open')) return; if (!wide.matches && !detail.hidden) close(); else clear(); } });
 
 // ---------- Details ----------
 const chunks = new Map();
