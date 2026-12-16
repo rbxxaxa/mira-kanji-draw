@@ -16,9 +16,11 @@ algorithm), allowing joined, split and missing strokes, then nudges the kanji to
 Common kanji get a small head start.
 
 Shape mode, which also feeds into the other two, turns the drawing and each kanji into about 70 evenly spaced ink points
-with directions. A rougher version of the same comparison first picks a few
-hundred kanji to look at closely. Each point looks for its nearest partner on the other side, the kanji is stretched and then gently bent to
-fit the drawing, and what still doesn't line up is the cost. How the drawing was split into strokes has no effect.
+with directions. A rougher version of the same comparison first picks a few hundred kanji to look at closely. Each point
+looks for its nearest partner on the other side, with gaps along a line counting less than gaps across it, so a line drawn
+too long or too short still finds its own line. The kanji is stretched and then gently bent to fit the drawing, and what
+still doesn't line up is the cost. One missing line costs more than the same gap spread thinly over the whole kanji. How
+the drawing was split into strokes has no effect.
 
 ## Working on it
 

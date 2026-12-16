@@ -25,6 +25,8 @@ try {
   await ev('document.getElementById("clear").click()'); await sleep(300); check('clear empties the list', (await tops()) === '');
   const onna = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'sample-onna.json')));
   await ev('document.querySelector("[name=mode][value=shape]").click()'); await draw(onna.strokes, onna.box); await sleep(900); t = await tops(); check('two-stroke 女 comes first by shape', t.startsWith('女'), t); await shot('6-shape');
+  await ev('document.getElementById("clear").click()'); const kinoko = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'sample-kinoko.json')));
+  await draw(kinoko.strokes, kinoko.box); await sleep(900); t = await tops(); check('苜 comes first and 茸 is in the top 8 by shape', t.startsWith('苜') && t.slice(0, 8).includes('茸'), t); await shot('8-kinoko');
   await ev('document.getElementById("clear").click()'); const takara = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'sample-takara.json')));
   await draw(takara.strokes, takara.box); await sleep(900); t = await tops(); check('宝 comes first by shape', t.startsWith('宝'), t); await shot('7-takara');
   await ev('document.querySelector("[name=mode][value=strokes]").click()'); await sleep(900); t = await tops(); check('宝 comes first by strokes', t.startsWith('宝'), t);

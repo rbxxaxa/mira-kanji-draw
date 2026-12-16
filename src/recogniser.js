@@ -7,7 +7,7 @@
 // same way, and every point of the kanji looks for nearby drawn ink. How the drawing was split into strokes has no effect.
 const KanjiRecogniser = (() => {
   const N = 10, G = 8, O = 4, F = G * G * O;
-  const P = { shortlist: 450, refine: 60, pos: .7, shape: 1.5, reverse: .1, miss: .45, missLen: .42, cap: 2.5, feat: 1.3, rare: .032, join: .08, order: .9, warp: .75, cnt: .013, temp: .05, ink: 3, inkTop: 60 };
+  const P = { shortlist: 450, refine: 60, pos: .7, shape: 1.5, reverse: .1, miss: .45, missLen: .42, cap: 2.5, feat: 1.3, rare: .032, join: .08, order: .9, warp: .75, cnt: .013, temp: .05, ink: 4, inkTop: 60 };
 
   function resample(p, n = N) { // p: [x,y,x,y...]
     const m = p.length / 2, out = new Float32Array(n * 2); let L = 0; const cum = [0];
@@ -122,7 +122,7 @@ const KanjiRecogniser = (() => {
   }
 
   // ---------- Shape mode ----------
-  const Q = { points: 72, ori: .26, cap: 1.2, worst: .5, feat: .65, rare: .008, temp: .006, mix: .5, shortlist: 350, refine: 80, rounds: 2, hold: 5, bend: 3, soft: .75, elastic: .87 };
+  const Q = { points: 72, ori: .26, cap: 1.2, worst: .5, feat: .65, rare: .008, temp: .01, mix: .5, shortlist: 350, refine: 80, rounds: 2, hold: 5, bend: 3, soft: .75, along: .35, avg: .1, rms: 1.2, stiff: .1, grid: .03 };
   // Evenly spaced ink points as [x, y, cos 2a, sin 2a], centred and scaled like normalise() but by ink length alone.
   function ink(strokes) {
     const lens = strokes.map(lengthOf), tot = lens.reduce((a, b) => a + b, 0) || 1, out = [];
@@ -143,14 +143,18 @@ const KanjiRecogniser = (() => {
     }
     let n = 0; for (let i = 0; i < F; i++) { f[i] = Math.sqrt(f[i]); n += f[i] * f[i]; } n = Math.sqrt(n) || 1; for (let i = 0; i < F; i++) out[at + i] = f[i] / n;
   }
-  function inkCost(A, B, toB, toA) { // toB and toA receive each point's nearest partner
-    const n = A.length / 4, m = B.length / 4, bestB = new Float32Array(m).fill(1e9), cap = Q.cap * Q.cap; let sa = 0, sb = 0;
+  // toB and toA receive each point's nearest partner. A gap along the ink's own direction counts less by the share `along`,
+  // so a line drawn too long or too short still finds its own line. gaps() leaves it at 0 and returns [mean, root mean square].
+  const gaps = (A, B, toB, toA) => { inkCost(A, B, toB, toA, 0); return last; }; let last;
+  function inkCost(A, B, toB, toA, along = Q.along) {
+    const n = A.length / 4, m = B.length / 4, bestB = new Float32Array(m).fill(1e9), cap = Q.cap * Q.cap, L = along / 4; let sa = 0, sb = 0, ra = 0, rb = 0;
     for (let i = 0; i < n; i++) {
       const x = A[4 * i], y = A[4 * i + 1], c = A[4 * i + 2], s = A[4 * i + 3]; let b = 1e9, bj = 0;
-      for (let j = 0, k = 0; j < m; j++, k += 4) { const dx = x - B[k], dy = y - B[k + 1], d = dx * dx + dy * dy + Q.ori * (1 - c * B[k + 2] - s * B[k + 3]); if (d < b) { b = d; bj = j; } if (d < bestB[j]) { bestB[j] = d; toA[j] = i; } }
-      toB[i] = bj; sa += Math.sqrt(Math.min(b, cap));
+      for (let j = 0, k = 0; j < m; j++, k += 4) { const dx = x - B[k], dy = y - B[k + 1], u = dx * dx - dy * dy, v = 2 * dx * dy, r = dx * dx + dy * dy, d = r - L * (2 * r + u * (c + B[k + 2]) + v * (s + B[k + 3])) + Q.ori * (1 - c * B[k + 2] - s * B[k + 3]); if (d < b) { b = d; bj = j; } if (d < bestB[j]) { bestB[j] = d; toA[j] = i; } }
+      toB[i] = bj; b = Math.max(0, Math.min(b, cap)); ra += b; sa += Math.sqrt(b);
     }
-    for (let j = 0; j < m; j++) sb += Math.sqrt(Math.min(bestB[j], cap)); sa /= n; sb /= m;
+    for (let j = 0; j < m; j++) { const b = Math.max(0, Math.min(bestB[j], cap)); rb += b; sb += Math.sqrt(b); } sa /= n; sb /= m;
+    last = [(sa + sb) / 2, (Math.sqrt(ra / n) + Math.sqrt(rb / m)) / 2];
     return (1 - Q.worst) * (sa + sb) / 2 + Q.worst * Math.max(sa, sb);
   }
   // Every third point, for a quick first look at all the kanji.
@@ -192,9 +196,13 @@ const KanjiRecogniser = (() => {
       coarse.sort((a, b) => a[0] - b[0]);
       const prior = t => Q.rare * Math.log2(1 + this.entries[t][4] / 400);
       let list = coarse.slice(0, Q.shortlist).map(([, t, d]) => ({ i: t, d, cost: inkCost(A, this.ink[t], toB, toA) + Q.feat * .1 * d + prior(t) })).sort((a, b) => a.cost - b.cost).slice(0, Q.refine);
-      for (const e of list) { let B = this.ink[e.i], c = inkCost(A, B, toB, toA); for (let k = 0; k < Q.rounds; k++) { B = inkFit(A, B, toB, toA); c = Math.min(c, inkCost(A, B, toB, toA) + .004); }
-        let z = c; for (let k = 0; k < Q.bend; k++) { B = inkBend(A, B, toB, toA, Q.soft * .8 ** k); z = Math.min(z, inkCost(A, B, toB, toA)); }
-        e.cost = (1 - Q.elastic) * c + Q.elastic * z + Q.feat * .1 * e.d + prior(e.i); }
+      // The score is what still doesn't line up after bending. The root mean square makes one missing line count for more than
+      // the same gap spread thinly over the whole kanji.
+      for (const e of list) {
+        let B = this.ink[e.i]; inkCost(A, B, toB, toA); for (let k = 0; k < Q.rounds; k++) { B = inkFit(A, B, toB, toA); inkCost(A, B, toB, toA); }
+        const C = B; for (let k = 0; k < Q.bend; k++) { B = inkBend(A, B, toB, toA, Q.soft * .8 ** k); if (k < Q.bend - 1) inkCost(A, B, toB, toA); }
+        const [avg, rms] = gaps(A, B, toB, toA); e.cost = Q.avg * avg + Q.rms * rms + Q.stiff * gaps(A, C, toB, toA)[1] + Q.grid * e.d + prior(e.i);
+      }
       return ranked(list.sort((a, b) => a.cost - b.cost), Q.temp, limit);
     }
     // strokes: array of [x,y,x,y,...]. mode: "strokes", "order" or "shape". Returns [{ i, cost, p }], best first.
