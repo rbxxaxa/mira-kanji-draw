@@ -16,8 +16,6 @@ a { color: var(--red); }
 #results { overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 10px var(--r) 10px var(--l); }
 #hint h1 { font-size: 30px; line-height: 1.1; margin: 12px 0 8px; }
 #hint p { margin: 0 0 8px; max-width: 34em; color: var(--soft); }
-#past { margin: 14px 0 8px; font-size: 15px; font-weight: 600; color: var(--soft); }
-#forget { display: block; margin: 10px auto 0; border: 0; background: none; font-size: 14px; color: var(--soft); }
 #list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 #list button { position: relative; overflow: hidden; width: 100%; height: 58px; padding: 0 8px; display: grid; grid-template-columns: 46px minmax(0, 1fr); gap: 8px; align-items: center; text-align: left; }
 #list button::before { content: ""; position: absolute; inset: 0; background: var(--tint); transform-origin: 0 0; transform: scaleX(var(--p)); }
@@ -27,6 +25,10 @@ a { color: var(--red); }
 #list i { font-style: normal; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #list i + i { color: var(--soft); font-family: -apple-system, "Segoe UI", Roboto, sans-serif; }
 #list [aria-current=true] { border-color: var(--red); }
+#past h2 { margin: 14px 0 8px; font-size: 15px; color: var(--soft); }
+#drawings { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 6px; }
+#drawings button { display: block; width: 100%; aspect-ratio: 1; padding: 6px; }
+#forget { display: block; margin: 10px auto 0; border: 0; background: none; font-size: 14px; color: var(--soft); }
 #draw { padding: 0 var(--r) max(4px, env(safe-area-inset-bottom) - 14px) var(--l); display: grid; justify-items: center; gap: 8px; }
 #pad { outline: 0 solid var(--red); width: min(100%, 56dvh); aspect-ratio: 1; border: 2px solid var(--grid); border-radius: 4px; touch-action: none; cursor: crosshair; display: block; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
   background: linear-gradient(var(--grid), var(--grid)) 50% 50% / 1px 100% no-repeat, linear-gradient(var(--grid), var(--grid)) 50% 50% / 100% 1px no-repeat; }

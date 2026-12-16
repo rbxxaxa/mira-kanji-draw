@@ -24,8 +24,8 @@ worker.onmessage = ({ data }) => {
 for (let n = Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 4) - 2)); n--;) { const line = new MessageChannel(); worker.postMessage({ helper: line.port1 }, [line.port1]); new Worker('helper.js').postMessage(line.port2, [line.port2]); }
 const find = c => new Promise(r => { finds.set(c, r); worker.postMessage({ find: c }); });
 function recognise() {
-  request++; $('undo').disabled = $('clear').disabled = !strokes.length;
-  try { sessionStorage.setItem('strokes', JSON.stringify(strokes)); } catch {}
+  request++; $('undo').disabled = $('clear').disabled = !strokes.length; keep();
+  try { sessionStorage.setItem('strokes', JSON.stringify(strokes)); sessionStorage.setItem('started', started); } catch {}
   if (strokes.length) worker.postMessage({ id: request, strokes, mode: mode(), at: performance.timeOrigin + performance.now() }); else { matches = []; showList(); }
 }
 // The quick matches show first. A moment later the deeper search may reorder them. Unless that's almost at once, cards slide to
@@ -37,23 +37,41 @@ function better(next) {
   if (next.some((m, i) => m.c !== matches[i]?.c)) { before = matches; changed = performance.now(); } matches = next; showList(); $('results').scrollTop = top;
   for (const [c, li] of at()) { if (c === focus) li.firstChild.focus({ preventScroll: true }); if (still.matches || performance.now() - shown < 200) continue; const a = was.get(c), b = box(li); if (!a) li.animate([{ opacity: 0 }, { opacity: 1 }], 160); else if (a[0] !== b[0] || a[1] !== b[1]) li.animate([{ transform: `translate(${a[0] - b[0]}px,${a[1] - b[1]}px)` }, { transform: 'none' }], { duration: 200, easing: 'ease-out' }); }
 }
-list.onpointerdown = e => { const li = e.target.closest('li'); holding = true; aimed = li && matches.length && performance.now() - changed < 250 ? before[[...list.children].indexOf(li)]?.c : null; };
+list.onpointerdown = e => { const li = e.target.closest('li'); holding = true; aimed = li && performance.now() - changed < 250 ? before[[...list.children].indexOf(li)]?.c : null; };
 for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => { if (holding) setTimeout(() => { holding = false; if (held?.id === request) better(held.next); held = null; }); });
-// With nothing drawn, the list is the history: every kanji picked from the matches, newest first. It's read from storage each time,
-// as another tab may have added to it.
-const KEEP = 500, past = () => { try { return JSON.parse(store.get('history')) || []; } catch { return []; } };
-const remember = ({ c, r, m }) => store.set('history', JSON.stringify([{ c, r, m, t: Date.now() }, ...past().filter(o => o.c !== c)].slice(0, KEEP)));
-$('forget').onclick = () => { if (confirm('Clear the history?')) { store.set('history', '[]'); showList(); } };
-addEventListener('storage', e => { if (e.key === 'history' && !strokes.length) showList(); });
 function showList() {
-  const all = matches.length ? matches : past(); $('hint').hidden = !!matches.length; $('past').hidden = $('forget').hidden = !!matches.length || !all.length;
-  list.innerHTML = all.map(m => `<li><button data-c="${esc(m.c)}" style="--p:${(m.p || 0).toFixed(3)}" aria-current="${m.c === current}"><b>${esc(m.c)}</b><span><i>${esc(m.r.replaceAll('.', ''))}</i><i>${esc(m.m)}</i></span></button></li>`).join('');
+  $('hint').hidden = !!matches.length; showPast();
+  list.innerHTML = matches.map(m => `<li><button data-c="${esc(m.c)}" style="--p:${m.p.toFixed(3)}" aria-current="${m.c === current}"><b>${esc(m.c)}</b><span><i>${esc(m.r.replaceAll('.', ''))}</i><i>${esc(m.m)}</i></span></button></li>`).join('');
   $('results').scrollTop = 0;
 }
-list.onclick = e => {
-  const b = e.target.closest('button'), c = b && ((e.detail && aimed) || b.dataset.c); aimed = null; if (!c) return;
-  const m = matches.length && [...matches, ...before || []].find(o => o.c === c); if (m) remember(m); open(c); // picking from the history leaves its order alone
-};
+list.onclick = e => { const b = e.target.closest('button'); if (b) open((e.detail && aimed) || b.dataset.c); aimed = null; };
+
+// ---------- History ----------
+// Every drawing is kept, its strokes and nothing else, each under its own key. Tapping one puts it back on the pad and searches
+// again. Changing it then starts a new drawing, so what's in the history stays as it was.
+const KEEP = 500, KEY = 'drawing-', pictures = new Map(); let started = 0; // when the drawing on the pad was begun, 0 if it's empty or from the history
+const drawings = () => { try { return Object.keys(localStorage).filter(k => k.startsWith(KEY)).sort().reverse(); } catch { return []; } }; // newest first
+function keep() {
+  if (!started) return; const key = KEY + started; pictures.delete(key);
+  try {
+    if (!strokes.length) { started = 0; localStorage.removeItem(key); return; } // all undone
+    for (let spare = 20; spare--;) { try { localStorage.setItem(key, JSON.stringify(strokes)); break; } catch { const old = drawings().pop(); if (!old || old === key) break; localStorage.removeItem(old); } } // full: make room
+    for (const k of drawings().slice(KEEP)) localStorage.removeItem(k);
+  } catch {}
+}
+// A drawing as one small SVG, filling its box.
+function picture(key) {
+  if (!pictures.has(key)) {
+    let s = []; try { s = JSON.parse(store.get(key)) || []; } catch {}
+    const x = s.flatMap(q => q.filter((_, i) => i % 2 === 0)), y = s.flatMap(q => q.filter((_, i) => i % 2)), [l, r, t, b] = [Math.min(...x), Math.max(...x), Math.min(...y), Math.max(...y)], k = 88 / Math.max(r - l, b - t, 25);
+    const path = s.map(q => { let d = '', u, v; for (let i = 0; i < q.length; i += 2) { const a = Math.round(50 + (q[i] - (l + r) / 2) * k), c = Math.round(50 + (q[i + 1] - (t + b) / 2) * k); if (!i || i === q.length - 2 || Math.hypot(a - u, c - v) > 4) { d += `${i ? 'L' : 'M'}${a} ${c}`; u = a; v = c; } } return q.length > 2 ? d : d + 'h.1'; }).join('');
+    pictures.set(key, `<li><button data-key="${esc(key)}" aria-label="Drawing with ${s.length} stroke${s.length === 1 ? '' : 's'}, ${esc(new Date(+key.slice(KEY.length)).toLocaleString())}"><svg viewBox="0 0 100 100"><path d="${path}"/></svg></button></li>`);
+  }
+  return pictures.get(key);
+}
+function showPast() { const all = matches.length ? [] : drawings(); $('past').hidden = !all.length; $('drawings').innerHTML = all.map(picture).join(''); }
+$('drawings').onclick = e => { const b = e.target.closest('button'); if (!b) return; try { strokes = JSON.parse(store.get(b.dataset.key)) || []; } catch { return; } started = 0; paint(); recognise(); };
+$('forget').onclick = () => { if (confirm('Clear the history?')) { try { for (const k of drawings()) localStorage.removeItem(k); } catch {} showPast(); } };
 
 // ---------- Stroke numbers ----------
 // Where to put each stroke's number: beside its first point, clear of the ink and of the other numbers. Strokes are [x,y,...] in
@@ -89,18 +107,18 @@ function paint() {
   numberSpots(all, 100, 2.7, true).forEach(([x, y], n) => { ctx.strokeText(n + 1, x * k, y * k); ctx.fillText(n + 1, x * k, y * k); });
 }
 let pointer = null;
-const at = e => { const r = pad.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * 100, (e.clientY - r.top) / r.height * 100]; };
+const at = e => { const r = pad.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height].map(v => Math.round(v * 1e4) / 100); };
 pad.onpointerdown = e => { if (pointer !== null || e.button) return; pointer = e.pointerId; try { pad.setPointerCapture(pointer); } catch {} live = at(e); paint(); e.preventDefault(); };
 pad.onpointermove = e => {
   if (e.pointerId !== pointer) return; const all = e.getCoalescedEvents?.() ?? []; // older Safari has none
   for (const p of all.length ? all : [e]) { const [x, y] = at(p), n = live.length; if (Math.hypot(x - live[n - 2], y - live[n - 1]) > .6) live.push(x, y); } paint();
 };
-pad.onpointerup = e => { if (e.pointerId !== pointer) return; pointer = null; strokes.push(live); live = null; paint(); recognise(); };
+pad.onpointerup = e => { if (e.pointerId !== pointer) return; pointer = null; strokes.push(live); started ||= Date.now(); live = null; paint(); recognise(); };
 pad.onpointercancel = e => { if (e.pointerId === pointer) { pointer = null; live = null; paint(); } };
 for (const t of ['touchstart', 'touchmove']) pad.addEventListener(t, e => e.preventDefault(), { passive: false }); // stops iOS scrolling and the magnifier
 new ResizeObserver(() => { const s = Math.round(pad.clientWidth * (devicePixelRatio || 1)); if (s && pad.width !== s) { pad.width = pad.height = s; } paint(); }).observe(pad);
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => paint());
-const undo = () => { if (strokes.length) { strokes.pop(); paint(); recognise(); } }, clear = () => { strokes = []; paint(); recognise(); };
+const undo = () => { if (strokes.length) { strokes.pop(); started ||= Date.now(); paint(); recognise(); } }, clear = () => { strokes = []; started = 0; paint(); recognise(); };
 $('undo').onclick = undo; $('clear').onclick = clear;
 $('modes').onchange = () => { store.set('mode', mode()); recognise(); };
 addEventListener('keydown', e => { if ((e.key === 'z' && (e.ctrlKey || e.metaKey)) || e.key === 'Backspace') { e.preventDefault(); undo(); } else if (e.key === 'Escape') { if (!wide.matches && !detail.hidden) close(); else clear(); } });
@@ -166,6 +184,6 @@ if ('serviceWorker' in navigator) {
   }).catch(() => {});
 }
 
-try { strokes = JSON.parse(sessionStorage.getItem('strokes')) || []; } catch {}
+try { strokes = JSON.parse(sessionStorage.getItem('strokes')) || []; started = +sessionStorage.getItem('started'); } catch {}
 recognise(); show();
 }

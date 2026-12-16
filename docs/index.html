@@ -21,10 +21,13 @@
     <div id="hint">
       <h1>draw a kanji</h1>
       <p id="status"></p>
-      <h2 id="past" hidden>history</h2>
     </div>
     <ol id="list" lang="ja"></ol>
-    <button id="forget" hidden>Clear history</button>
+    <div id="past" hidden>
+      <h2>history</h2>
+      <ol id="drawings"></ol>
+      <button id="forget">Clear history</button>
+    </div>
   </section>
   <section id="draw">
     <canvas id="pad" aria-label="Drawing area"></canvas>
@@ -37,7 +40,7 @@
         <label><input type="radio" name="mode" value="shape"><span>Shape</span></label>
       </fieldset>
     </div>
-    <a id="version" href="https://github.com/rbxxaxa/mira-kanji-draw/commit/5285f14" target="_blank" rel="noopener" aria-label="Version 5285f14, on GitHub">5285f14</a>
+    <a id="version" href="https://github.com/rbxxaxa/mira-kanji-draw/commit/aac1fc0" target="_blank" rel="noopener" aria-label="Version aac1fc0, on GitHub">aac1fc0</a>
   </section>
 </main>
 <article id="detail" hidden></article>
