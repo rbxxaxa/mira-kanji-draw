@@ -122,7 +122,7 @@ const KanjiRecogniser = (() => {
   }
 
   // ---------- Shape mode ----------
-  const Q = { points: 72, ori: .26, cap: 1.2, worst: .75, feat: .65, rare: .008, temp: .006, shortlist: 500, refine: 80, rounds: 2, hold: 5, bend: 3, soft: .75, elastic: .9 };
+  const Q = { points: 72, ori: .26, cap: 1.2, worst: .5, feat: .65, rare: .008, temp: .006, mix: .5, shortlist: 350, refine: 80, rounds: 2, hold: 5, bend: 3, soft: .75, elastic: .87 };
   // Evenly spaced ink points as [x, y, cos 2a, sin 2a], centred and scaled like normalise() but by ink length alone.
   function ink(strokes) {
     const lens = strokes.map(lengthOf), tot = lens.reduce((a, b) => a + b, 0) || 1, out = [];
@@ -153,6 +153,8 @@ const KanjiRecogniser = (() => {
     for (let j = 0; j < m; j++) sb += Math.sqrt(Math.min(bestB[j], cap)); sa /= n; sb /= m;
     return (1 - Q.worst) * (sa + sb) / 2 + Q.worst * Math.max(sa, sb);
   }
+  // Every third point, for a quick first look at all the kanji.
+  const thin = p => { const o = new Float32Array(Math.ceil(p.length / 12) * 4); for (let j = 0, k = 0; j < p.length; j += 12, k += 4) o.set(p.subarray(j, j + 4), k); return o; };
   function inkFit(A, B, toB, toA) { // affine map of B onto A over the nearest partners, held back towards "no change"
     const n = A.length / 4, m = B.length / 4; let s = 0, sx = 0, sy = 0, tx = 0, ty = 0, xx = 0, xy = 0, yy = 0, ux = 0, uy = 0, vx = 0, vy = 0;
     const add = (i, j, w) => { const bx = B[4 * j], by = B[4 * j + 1], ax = A[4 * i], ay = A[4 * i + 1]; if ((ax - bx) ** 2 + (ay - by) ** 2 > 1) return; s += w; sx += w * bx; sy += w * by; tx += w * ax; ty += w * ay; xx += w * bx * bx; xy += w * bx * by; yy += w * by * by; ux += w * bx * ax; uy += w * by * ax; vx += w * bx * ay; vy += w * by * ay; };
@@ -184,12 +186,12 @@ const KanjiRecogniser = (() => {
     }
     byShape(strokes, limit) {
       const T = this.entries.length;
-      if (!this.ink) { this.inkFeat = new Float32Array(T * F); this.ink = this.entries.map((e, t) => { const p = ink(decode(e[1])); inkFeatures(p, this.inkFeat, t * F); return p; }); }
-      const A = ink(strokes), q = new Float32Array(F), coarse = []; inkFeatures(A, q, 0);
-      for (let t = 0; t < T; t++) { let d = 0; for (let i = 0, o = t * F; i < F; i++) { const x = q[i] - this.inkFeat[o + i]; d += x * x; } coarse.push([d, t]); }
+      if (!this.ink) { this.inkFeat = new Float32Array(T * F); this.ink = this.entries.map((e, t) => { const p = ink(decode(e[1])); inkFeatures(p, this.inkFeat, t * F); return p; }); this.thin = this.ink.map(thin); }
+      const A = ink(strokes), a = thin(A), toB = new Int32Array(A.length / 4), toA = new Int32Array(Q.points * 2 + 80), q = new Float32Array(F), coarse = []; inkFeatures(A, q, 0);
+      for (let t = 0; t < T; t++) { let d = 0; for (let i = 0, o = t * F; i < F; i++) { const x = q[i] - this.inkFeat[o + i]; d += x * x; } coarse.push([Q.mix * d + inkCost(a, this.thin[t], toB, toA), t, d]); }
       coarse.sort((a, b) => a[0] - b[0]);
-      const prior = t => Q.rare * Math.log2(1 + this.entries[t][4] / 400), toB = new Int32Array(A.length / 4), toA = new Int32Array(Q.points * 2 + 80);
-      let list = coarse.slice(0, Q.shortlist).map(([d, t]) => ({ i: t, d, cost: inkCost(A, this.ink[t], toB, toA) + Q.feat * .1 * d + prior(t) })).sort((a, b) => a.cost - b.cost).slice(0, Q.refine);
+      const prior = t => Q.rare * Math.log2(1 + this.entries[t][4] / 400);
+      let list = coarse.slice(0, Q.shortlist).map(([, t, d]) => ({ i: t, d, cost: inkCost(A, this.ink[t], toB, toA) + Q.feat * .1 * d + prior(t) })).sort((a, b) => a.cost - b.cost).slice(0, Q.refine);
       for (const e of list) { let B = this.ink[e.i], c = inkCost(A, B, toB, toA); for (let k = 0; k < Q.rounds; k++) { B = inkFit(A, B, toB, toA); c = Math.min(c, inkCost(A, B, toB, toA) + .004); }
         let z = c; for (let k = 0; k < Q.bend; k++) { B = inkBend(A, B, toB, toA, Q.soft * .8 ** k); z = Math.min(z, inkCost(A, B, toB, toA)); }
         e.cost = (1 - Q.elastic) * c + Q.elastic * z + Q.feat * .1 * e.d + prior(e.i); }

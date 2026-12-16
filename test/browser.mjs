@@ -25,7 +25,11 @@ try {
   await ev('document.getElementById("clear").click()'); await sleep(300); check('clear empties the list', (await tops()) === '');
   const onna = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'sample-onna.json')));
   await ev('document.querySelector("[name=mode][value=shape]").click()'); await draw(onna.strokes, onna.box); await sleep(900); t = await tops(); check('two-stroke 女 comes first by shape', t.startsWith('女'), t); await shot('6-shape');
-  await ev('document.querySelector("[name=mode][value=strokes]").click()'); await sleep(900); console.log('     same drawing by strokes:', await tops()); await ev('document.getElementById("clear").click()');
+  await ev('document.getElementById("clear").click()'); const takara = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'sample-takara.json')));
+  await draw(takara.strokes, takara.box); await sleep(900); t = await tops(); check('宝 comes first by shape', t.startsWith('宝'), t); await shot('7-takara');
+  await ev('document.querySelector("[name=mode][value=strokes]").click()'); await sleep(900); t = await tops(); check('宝 comes first by strokes', t.startsWith('宝'), t);
+  await ev('document.getElementById("clear").click()'); await draw(onna.strokes, onna.box);
+  await ev('document.querySelector("[name=mode][value=strokes]").click()'); await sleep(900); console.log('     two-stroke 女 by strokes:', await tops()); await ev('document.getElementById("clear").click()');
   await c('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 }); await c('Page.navigate', { url }); await sleep(2500);
   check('opens offline', (await ev('document.title')) === 'Kanji Draw' && (await ev('!!document.getElementById("pad")')));
   await draw(sample, [12, 15, 376]); t = await tops(); check('recognises offline', t.startsWith('悩'), t);
