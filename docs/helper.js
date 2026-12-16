@@ -6,7 +6,7 @@ onmessage = ({ data: port }) => {
   port.onmessage = ({ data }) => {
     if (data.id !== id) { id = data.id; state = {}; }
     for (const [i, lines] of data.list) rec.entries[i] ??= ['', lines];
-    const work = rec.redraws(data.strokes, { mode: data.mode, list: data.list.map(e => e[0]), state }); for (;;) { const r = work.next(); if (r.done) { port.postMessage(r.value); return; } }
+    const work = rec.redraws(data.strokes, { list: data.list.map(e => e[0]), state }); for (;;) { const r = work.next(); if (r.done) { port.postMessage(r.value); return; } }
   };
   port.postMessage('ready');
 };

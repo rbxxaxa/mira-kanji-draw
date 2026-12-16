@@ -2,12 +2,12 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Kanji Draw</title>
+<title>draw a kanji!</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="description" content="Draw a kanji you don't recognise and find out what it is. Stroke order doesn't matter, and it works offline.">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Kanji Draw">
+<meta name="apple-mobile-web-app-title" content="draw a kanji!">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#111111" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest">
@@ -19,22 +19,13 @@
 <main id="find">
   <section id="results" aria-live="polite" aria-label="Matches">
     <div id="hint">
-      <h1>draw a kanji</h1>
-      <button id="help" aria-controls="buttons">Hide help</button>
+      <h1>draw a kanji!</h1>
       <p id="status"></p>
-      <dl id="buttons">
-        <dt>Undo</dt><dd>removes the last stroke</dd>
-        <dt>Clear</dt><dd>empties the pad</dd>
-        <dt>Strokes</dt><dd>matches strokes in any order</dd>
-        <dt>In order</dt><dd>matches strokes in the order drawn</dd>
-        <dt>Shape</dt><dd>matches the look, not the strokes</dd>
-      </dl>
     </div>
     <ol id="list" lang="ja"></ol>
     <div id="past" hidden>
-      <h2>history</h2>
+      <div><h2>history</h2><button id="forget">Clear history</button></div>
       <ol id="drawings"></ol>
-      <button id="forget">Clear history</button>
     </div>
   </section>
   <section id="draw">
@@ -42,13 +33,8 @@
     <div id="tools">
       <button id="undo" disabled>Undo</button>
       <button id="clear" disabled>Clear</button>
-      <fieldset id="modes" aria-label="Match by">
-        <label><input type="radio" name="mode" value="strokes"><span>Strokes</span></label>
-        <label><input type="radio" name="mode" value="order"><span>In order</span></label>
-        <label><input type="radio" name="mode" value="shape" checked><span>Shape</span></label>
-      </fieldset>
     </div>
-    <a id="version" href="https://github.com/rbxxaxa/mira-kanji-draw/commit/b81d99c" target="_blank" rel="noopener" aria-label="Version b81d99c, on GitHub">b81d99c</a>
+    <a id="version" href="https://github.com/rbxxaxa/mira-kanji-draw/commit/fba7856" target="_blank" rel="noopener" aria-label="Version fba7856, on GitHub">fba7856</a>
   </section>
 </main>
 <article id="detail" hidden></article>
