@@ -69,7 +69,11 @@ try {
   await finger('touchStart', 330); for (let y = 320; y >= 130; y -= 10) { await finger('touchMove', y); await sleep(16); } await finger('touchEnd'); await sleep(500);
   const list = await ev('(r => [r.scrollTop, r.clientHeight, r.scrollHeight].join())(document.getElementById("results"))'); check('the list still scrolls', +list.split(',')[0] > 50, list);
   for (const [w, h] of [[320, 568], [375, 667], [430, 932], [844, 390], [1280, 800]]) { await size(w, h, w < 860); await sleep(500); const o = await ev('[document.documentElement.scrollWidth<=innerWidth, document.documentElement.scrollHeight<=innerHeight+1, document.getElementById("results").clientHeight, document.getElementById("pad").clientWidth].join()'); check(`fits ${w}x${h}`, o.startsWith('true,true'), o); await shot(`size-${w}x${h}`); }
-  await ev('document.querySelector("#list button").click()'); await sleep(8500); await shot('5-desktop');
+  // How far the pad, the list and everything together are from the middle of a PC window, and the width left for the details.
+  const middle = async w => { await size(w, 900, false); await sleep(400); return ev('(() => { const b = s => document.querySelector(s).getBoundingClientRect(), off = (l, r) => Math.round((l + r - innerWidth) / 2), p = b("#pad"), l = b("#list"), d = document.getElementById("detail"), n = !d.hidden && d.querySelector("nav").getBoundingClientRect(); return [off(p.left, p.right), off(l.left, l.right), n && off(b("#find").left, n.right + parseFloat(getComputedStyle(d).paddingLeft)), n && Math.round(n.width), document.documentElement.scrollWidth <= innerWidth]; })()'); };
+  for (const w of [860, 1280, 1920, 2560]) { const o = await middle(w); check(`centered in a ${w} px window`, Math.abs(o[0]) <= 1 && Math.abs(o[1]) <= 1 && o[4], o); await shot(`pc-${w}`); }
+  await size(1280, 800, false); await ev('document.querySelector("#list button").click()'); await sleep(8500); await shot('5-desktop');
+  for (const w of [860, 1280, 1920, 2560]) { const o = await middle(w); check(`centered with details in a ${w} px window`, o[4] && o[3] > 250 && (w < 1400 || Math.abs(o[2]) <= 10), o); await shot(`pc-${w}-details`); }
   check('no script errors', !logs.length, logs.join('\n'));
 } finally { await send('Browser.close'); await sleep(500); try { fs.rmSync(prof, { recursive: true, force: true }); } catch {} }
 process.exit(bad ? 1 : 0);
