@@ -11,7 +11,7 @@ const KanjiRecogniser = (() => {
   const fast = (typeof KanjiSimd !== 'undefined' ? KanjiSimd : typeof require !== 'undefined' ? require('./simd.js') : () => null)(); // null: plain loops
   const hypot = (x, y) => Math.sqrt(x * x + y * y); // several times faster than Math.hypot
   const N = 10, G = 8, O = 4, F = G * G * O;
-  const P = { shortlist: 450, refine: 60, pos: .7, shape: 1.5, reverse: .1, miss: .45, missLen: .42, cap: 2.5, feat: 1.3, rare: .032, join: .08, order: .9, warp: .75, cnt: .013, temp: .05, ink: 4, inkTop: 60 };
+  const P = { shortlist: 450, refine: 60, pos: .7, shape: 1.5, reverse: .1, miss: .45, missLen: .42, cap: 2.5, feat: 1.3, rare: .032, join: .08, order: .9, warp: .75, cnt: .013, temp: .05, ink: 4, inkTop: 60, widen: [.2, .5] };
 
   function resample(p, n = N) { // p: [x,y,x,y...]
     const m = p.length / 2, out = new Float32Array(n * 2); let L = 0; const cum = [0];
@@ -25,14 +25,17 @@ const KanjiRecogniser = (() => {
     out.len = L; return out;
   }
   const lengthOf = s => { let L = 0; for (let i = 2; i < s.length; i += 2) L += hypot(s[i] - s[i - 2], s[i + 1] - s[i - 1]); return L; };
+  // How much to scale a drawing with this spread across and down. The narrow side is widened a bit, except
+  // in very narrow drawings: there, the slight tilt of a straight line would grow into a clear slant and not look like 丨 any
+  // more. P.widen is how narrow a drawing has to be (narrow side / wide side) for no widening and for all of it.
+  function scales(sx, sy) { const r = Math.min(sx, sy) / Math.max(sx, sy), [lo, hi] = P.widen, u = Math.max(0, Math.min(1, (r - lo) / (hi - lo))), r2 = r + u * u * (3 - 2 * u) * (Math.sqrt(Math.sin(Math.PI / 2 * r)) - r); return [(sx >= sy ? 1 : r2) / sx, (sy >= sx ? 1 : r2) / sy]; }
   // Centre on the ink and scale by its spread, keeping some of the original aspect ratio so that 一 stays flat.
   function normalise(strokes) {
     let W = 0, mx = 0, my = 0; const w = strokes.map(s => (s.len ?? lengthOf(s)) + 1e-3), tot = w.reduce((a, b) => a + b, 0);
     strokes.forEach((s, i) => { const k = (w[i] / tot + .15 / strokes.length) / N; for (let j = 0; j < s.length; j += 2) { mx += k * s[j]; my += k * s[j + 1]; W += k; } });
     mx /= W; my /= W; let vx = 0, vy = 0;
     strokes.forEach((s, i) => { const k = (w[i] / tot + .15 / strokes.length) / N; for (let j = 0; j < s.length; j += 2) { vx += k * (s[j] - mx) ** 2; vy += k * (s[j + 1] - my) ** 2; } });
-    const sx = Math.sqrt(vx / W) + 1e-6, sy = Math.sqrt(vy / W) + 1e-6, r = Math.min(sx, sy) / Math.max(sx, sy), r2 = Math.sqrt(Math.sin(Math.PI / 2 * r));
-    const kx = (sx >= sy ? 1 : r2) / sx, ky = (sy >= sx ? 1 : r2) / sy;
+    const [kx, ky] = scales(Math.sqrt(vx / W) + 1e-6, Math.sqrt(vy / W) + 1e-6);
     return strokes.map(s => { const o = new Float32Array(s.length); for (let j = 0; j < s.length; j += 2) { o[j] = (s[j] - mx) * kx; o[j + 1] = (s[j + 1] - my) * ky; } o.len = lengthOf(o); return o; });
   }
   function features(strokes, out, at) {
@@ -126,7 +129,7 @@ const KanjiRecogniser = (() => {
   }
 
   // ---------- Shape mode ----------
-  const Q = { points: 72, ori: .26, cap: 1.2, worst: .5, feat: .65, rare: .008, temp: .01, mix: .5, shortlist: 350, refine: 80, rounds: 2, hold: 5, bend: 3, soft: .75, along: .35, avg: .1, rms: 1.2, stiff: .1, grid: .03 };
+  const Q = { points: 72, ori: .26, cap: 1.2, worst: .5, feat: .65, rare: .008, temp: .01, mix: .5, shortlist: 350, refine: 80, rounds: 2, hold: 5, bend: 3, soft: .75, along: .35, avg: .1, rms: 1.2, stiff: .1, grid: .03, free: .4, flat: .35 };
   // Evenly spaced ink points as [x, y, cos 2a, sin 2a], centred and scaled like normalise() but by ink length alone.
   function ink(strokes) {
     const lens = strokes.map(lengthOf), tot = lens.reduce((a, b) => a + b, 0) || 1, out = [];
@@ -135,7 +138,7 @@ const KanjiRecogniser = (() => {
       for (let j = 0; j < n; j++) { const dx = p[2 * j + 2] - p[2 * j], dy = p[2 * j + 3] - p[2 * j + 1], a = 2 * Math.atan2(dy, dx); out.push((p[2 * j] + p[2 * j + 2]) / 2, (p[2 * j + 1] + p[2 * j + 3]) / 2, Math.cos(a), Math.sin(a)); }
     });
     const n = out.length / 4; let mx = 0, my = 0, vx = 0, vy = 0; for (let j = 0; j < out.length; j += 4) { mx += out[j] / n; my += out[j + 1] / n; } for (let j = 0; j < out.length; j += 4) { vx += (out[j] - mx) ** 2 / n; vy += (out[j + 1] - my) ** 2 / n; }
-    const sx = Math.sqrt(vx) + 1e-6, sy = Math.sqrt(vy) + 1e-6, r = Math.min(sx, sy) / Math.max(sx, sy), r2 = Math.sqrt(Math.sin(Math.PI / 2 * r)), kx = (sx >= sy ? 1 : r2) / sx, ky = (sy >= sx ? 1 : r2) / sy, o = new Float32Array(out.length);
+    const [kx, ky] = scales(Math.sqrt(vx) + 1e-6, Math.sqrt(vy) + 1e-6), o = new Float32Array(out.length);
     for (let j = 0; j < out.length; j += 4) { o[j] = (out[j] - mx) * kx; o[j + 1] = (out[j + 1] - my) * ky; const c = out[j + 2], a = Math.atan2(out[j + 3], c) / 2, t = 2 * Math.atan2(Math.sin(a) * ky, Math.cos(a) * kx); o[j + 2] = Math.cos(t); o[j + 3] = Math.sin(t); }
     return o;
   }
@@ -178,6 +181,15 @@ const KanjiRecogniser = (() => {
     const m00 = (e * d - f * b) / D, m01 = (f * a - e * b) / D, m10 = (g * d - h * b) / D, m11 = (h * a - g * b) / D, o = new Float32Array(B.length);
     for (let j = 0; j < B.length; j += 4) { const x = B[j] - bx, y = B[j + 1] - by, t = Math.atan2(B[j + 3], B[j + 2]) / 2, c = Math.cos(t), q = Math.sin(t), u = 2 * Math.atan2(m10 * c + m11 * q, m00 * c + m01 * q); o[j] = ax + m00 * x + m01 * y; o[j + 1] = ay + m10 * x + m11 * y; o[j + 2] = Math.cos(u); o[j + 3] = Math.sin(u); }
     return o;
+  }
+  // How much flatter than normal the kanji P became, in its worst direction, when it was fitted as B. Any kanji fits a straight
+  // line once it's flattened onto it.
+  function squash(P, B) {
+    const m = P.length / 4; let px = 0, py = 0, bx = 0, by = 0; for (let j = 0; j < P.length; j += 4) { px += P[j] / m; py += P[j + 1] / m; bx += B[j] / m; by += B[j + 1] / m; }
+    let xx = .05, xy = 0, yy = .05, ux = .05, uy = 0, vx = 0, vy = .05; // the .05s hold it towards "no change" for a kanji that was flat to begin with
+    for (let j = 0; j < P.length; j += 4) { const x = P[j] - px, y = P[j + 1] - py, u = B[j] - bx, v = B[j + 1] - by; xx += x * x / m; xy += x * y / m; yy += y * y / m; ux += u * x / m; uy += u * y / m; vx += v * x / m; vy += v * y / m; }
+    const D = xx * yy - xy * xy, a = (ux * yy - uy * xy) / D, b = (uy * xx - ux * xy) / D, c = (vx * yy - vy * xy) / D, d = (vy * xx - vx * xy) / D;
+    return Math.max(0, -Math.log(Math.abs(hypot(a + d, b - c) - hypot(a - d, b + c)) / 2 + .02) - Q.free);
   }
 
   // Bend B smoothly towards its partners. A kanji with the drawing's structure then fits almost exactly, while one that only
@@ -287,7 +299,7 @@ const KanjiRecogniser = (() => {
         if (bent.has(e.i)) { e.cost = bent.get(e.i); continue; }
         yield; let B = this.ink[e.i]; inkCost(A, B, toB, toA); for (let k = 0; k < Q.rounds; k++) { B = inkFit(A, B, toB, toA); inkCost(A, B, toB, toA); }
         const C = B; for (let k = 0; k < Q.bend; k++) { B = inkBend(A, B, toB, toA, Q.soft * .8 ** k); if (k < Q.bend - 1) inkCost(A, B, toB, toA); }
-        const [avg, rms] = gaps(A, B, toB, toA); e.cost = Q.avg * avg + Q.rms * rms + Q.stiff * gaps(A, C, toB, toA)[1] + Q.grid * e.d + prior(e.i); bent.set(e.i, e.cost);
+        const [avg, rms] = gaps(A, B, toB, toA); e.cost = Q.avg * avg + Q.rms * rms + Q.stiff * gaps(A, C, toB, toA)[1] + Q.grid * e.d + Q.flat * squash(this.ink[e.i], B) + prior(e.i); bent.set(e.i, e.cost);
       }
       return ranked(list.sort((a, b) => a.cost - b.cost), Q.temp, limit);
     }

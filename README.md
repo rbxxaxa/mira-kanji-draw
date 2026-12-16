@@ -19,7 +19,8 @@ Shape mode, which also feeds into the other two, turns the drawing and each kanj
 with directions. A rougher version of the same comparison first picks a few hundred kanji to look at closely. Each point
 looks for its nearest partner on the other side, with gaps along a line counting less than gaps across it, so a line drawn
 too long or too short still finds its own line. The kanji is stretched and then gently bent to fit the drawing, and what
-still doesn't line up is the cost. One missing line costs more than the same gap spread thinly over the whole kanji. How
+still doesn't line up is the cost. One missing line costs more than the same gap spread thinly over the whole kanji, and a kanji that
+had to be flattened to fit is marked down, because anything fits a straight line that way. How
 the drawing was split into strokes has no effect.
 
 Those quick results show first. Then a deeper search looks at two and a half times as many kanji and redraws each one onto

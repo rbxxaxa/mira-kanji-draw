@@ -48,6 +48,9 @@ try {
   await ev('document.querySelector("[name=mode][value=strokes]").click()'); await sleep(900); t = await tops(); check('宝 comes first by strokes', t.startsWith('宝'), t);
   await ev('document.getElementById("clear").click()'); await draw(onna.strokes, onna.box);
   await ev('document.querySelector("[name=mode][value=strokes]").click()'); await sleep(900); console.log('     two-stroke 女 by strokes:', await tops()); await ev('document.getElementById("clear").click()');
+  const one = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'sample-line.json'))), firsts = [];
+  for (const m of ['shape', 'order', 'strokes']) { await ev(`document.querySelector('[name=mode][value=${m}]').click()`); for (const s of [one.strokes, [[300, 100, 170, 360]], [[80, 230, 390, 215]]]) { await draw(s, one.box); firsts.push((await tops())[0]); await ev('document.getElementById("clear").click()'); } }
+  check('single lines find 丨, 丿 and 一 in every mode', firsts.join('') === '丨丿一'.repeat(3), firsts.join(''));
   await c('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 }); await c('Page.navigate', { url }); await sleep(2500);
   check('opens offline', (await ev('document.title')) === 'Kanji Draw' && (await ev('!!document.getElementById("pad")')));
   await draw(sample, [12, 15, 376]); t = await tops(); check('recognises offline', t.startsWith('悩'), t);
