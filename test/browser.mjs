@@ -52,6 +52,9 @@ try {
   const one = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'sample-line.json'))), firsts = [];
   for (const m of ['shape', 'order', 'strokes']) { await ev(`document.querySelector('[name=mode][value=${m}]').click()`); for (const s of [one.strokes, [[300, 100, 170, 360]], [[80, 230, 390, 215]]]) { await draw(s, one.box); firsts.push((await tops())[0]); await ev('document.getElementById("clear").click()'); } }
   check('single lines find 丨, 丿 and 一 in every mode', firsts.join('') === '丨丿一'.repeat(3), firsts.join(''));
+  const ha = [];
+  for (const m of ['shape', 'order', 'strokes']) { await ev(`document.querySelector('[name=mode][value=${m}]').click()`); for (const f of ['ha', 'ha2']) { const s = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, `sample-${f}.json`))); await draw(s.strokes, s.box); await sleep(300); ha.push((await tops())[0]); if (f === 'ha2') await shot('9-ha2-' + m); await ev('document.getElementById("clear").click()'); } }
+  check('派 comes first in every mode, handwritten and as in print', ha.join('') === '派'.repeat(6), ha.join(''));
   await c('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 }); await c('Page.navigate', { url }); await sleep(2500);
   check('opens offline', (await ev('document.title')) === 'Kanji Draw' && (await ev('!!document.getElementById("pad")')));
   await draw(sample, [12, 15, 376]); t = await tops(); check('recognises offline', t.startsWith('悩'), t);

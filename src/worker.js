@@ -3,7 +3,7 @@ importScripts('simd.js', 'recogniser.js');
 // likely kanji. PART: how many kanji are handed out at a time. SLICE: milliseconds of work between looks at the messages.
 const LIMIT = 150, LEAST = 24, PART = 6, SLICE = 4;
 let rec, E, latest = null; const helpers = [], now = () => performance.timeOrigin + performance.now();
-const item = ({ i, p }) => ({ i, p, c: E[i][0], m: E[i][2], r: E[i][3] });
+const item = e => { const i = rec.of[e.i]; return { i, p: e.p, c: E[i][0], m: E[i][2], r: E[i][3] }; };
 const ready = fetch('kanji.json').then(r => { if (!r.ok) throw new Error('kanji.json ' + r.status); return r.json(); }).then(d => { E = d; rec = new KanjiRecogniser(d); postMessage({ ready: d.length }); warm(); }).catch(e => postMessage({ error: String(e) }));
 // Let waiting messages in. A message channel does that without setTimeout's built-in delay.
 const channel = new MessageChannel(), waiting = []; channel.port1.onmessage = () => waiting.shift()();
@@ -23,7 +23,7 @@ async function deeper(data, list, state) {
   const { id, strokes, mode, at } = data, until = at + LIMIT, found = new Map(), asked = new Set(); let queue = list.map(e => e.i);
   const next = () => { const part = []; if (latest === data && (now() < until || asked.size < LEAST)) while (queue.length && part.length < PART) { const i = queue.shift(); if (!asked.has(i)) { asked.add(i); part.push(i); } } return part; };
   const keep = all => { for (const [i, f] of all) found.set(i, f); };
-  const feed = async h => { await h.last; for (let part; (part = next()).length;) keep(await h.ask({ id, strokes, mode, list: part.map(i => [i, E[i][1]]) })); };
+  const feed = async h => { await h.last; for (let part; (part = next()).length;) keep(await h.ask({ id, strokes, mode, list: part.map(i => [i, rec.entries[i][1]]) })); };
   const own = async () => { for (let part; (part = next()).length; await breathe()) { const work = rec.redraws(strokes, { mode, list: part, state }); let r; do r = work.next(); while (!r.done); keep(r.value); } };
   const early = helpers.map(h => [h, feed(h)]), wide = await run(rec.search(strokes, { mode, limit: 999, wide: true, state }), data, until); if (wide === null) return null;
   const all = wide ?? list; queue = all.slice(0, KanjiRecogniser.D.redraw).map(e => e.i); const wanted = [...queue];

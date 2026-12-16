@@ -79,8 +79,26 @@ const KanjiRecogniser = (() => {
     const r = new Int32Array(n).fill(-1); for (let j = 1; j <= m; j++) if (p[j]) r[p[j] - 1] = j - 1; return r;
   }
   const decode = e => e.split(' ').map(q => { const p = new Float32Array(q.length); for (let i = 0; i < q.length; i++) p[i] = q.charCodeAt(i) - 35; return p; });
+  // The roof stroke at the top left of 斤, 氏, 后 and the right side of 派 is short and steep when written by hand, which is how
+  // KanjiVG has it, but long and almost level in print, and many people draw it that way. This gives a kanji's print form, or
+  // null if it has no such stroke: a short one that falls to the left, where the next one starts and goes down. The top of a
+  // box, as in 白, stays steep in print too, so it doesn't count.
+  const ROOF = { angle: [.38, .98], length: [9, 32], touch: 8, box: 6, down: 8, level: .25, longer: 1.4 };
+  function printForm(enc) {
+    const S = decode(enc), near = (a, b, d) => hypot(a[0] - b[0], a[1] - b[1]) <= d; let found = false;
+    const out = S.map((s, k) => {
+      const next = S[k + 1], then = S[k + 2], m = s.length; if (!next) return s;
+      const end = [s[m - 2], s[m - 1]], dx = s[0] - end[0], dy = end[1] - s[1], L = hypot(dx, dy), a = Math.atan2(dy, dx); if (a < ROOF.angle[0] || a > ROOF.angle[1] || L < ROOF.length[0] || L > ROOF.length[1] || !near(next, end, ROOF.touch)) return s;
+      let low = 0; for (let j = 2; j < next.length; j += 2) if (next[j + 1] > next[low + 1]) low = j; if (next[low + 1] - next[1] < ROOF.down || next[low] - next[0] > 6) return s;
+      if (then && near(then, next, ROOF.box) && Math.max(...then.filter((_, j) => !(j % 2))) - then[0] > 10) return s;
+      found = true; return [end[0] + L * ROOF.longer * Math.cos(ROOF.level), end[1] - L * ROOF.longer * Math.sin(ROOF.level), ...end];
+    });
+    return found ? out.map(s => Array.from(s, v => String.fromCharCode(35 + Math.max(0, Math.min(90, Math.round(v))))).join('')).join(' ') : null;
+  }
+  // Best first, and only the better form of each kanji. of[i] is the kanji that form i belongs to.
   // p: how likely each one is, from how far its cost sits above the best. temp is set so that p matches the test results.
-  const ranked = (list, temp, limit) => { let sum = 0; for (const e of list) sum += e.p = Math.exp((list[0].cost - e.cost) / temp); return list.slice(0, limit).map(e => ({ i: e.i, cost: e.cost, p: e.p / sum })); };
+  const once = (list, of) => { const seen = new Set(); return list.filter(e => !seen.has(of[e.i]) && seen.add(of[e.i])); };
+  const ranked = (list, temp, limit, of) => { list = once(list, of); let sum = 0; for (const e of list) sum += e.p = Math.exp((list[0].cost - e.cost) / temp); return list.slice(0, limit).map(e => ({ i: e.i, cost: e.cost, p: e.p / sum })); };
   const missCost = s => P.miss + P.missLen * Math.min(2.5, s.len);
   function match(A, B, order) { // returns { cost, pairs: [a, b] } with a, b stroke indexes
     const n = A.length, m = B.length, cA = A.map(centre), cB = B.map(centre), gA = A.map(missCost), gB = B.map(missCost), pc = [];
@@ -270,8 +288,11 @@ const KanjiRecogniser = (() => {
 
   const run = g => { for (;;) { const r = g.next(); if (r.done) return r.value; } };
   return class {
-    constructor(entries) { // entries: [char, encoded strokes, meaning, reading, rank]
-      this.entries = entries; const T = entries.length; this.feat = new Float32Array(T * F); this.strokes = new Array(T);
+    // entries: [char, encoded strokes, meaning, reading, rank]. The print forms are added at the end, as kanji of their own that
+    // share their meaning and so on, and `of` says which kanji each one belongs to.
+    constructor(entries) {
+      this.entries = [...entries]; this.of = entries.map((_, i) => i); entries.forEach((e, i) => { const f = printForm(e[1]); if (f) { this.entries.push([e[0], f, ...e.slice(2)]); this.of.push(i); } });
+      entries = this.entries; const T = entries.length; this.feat = new Float32Array(T * F); this.strokes = new Array(T);
       entries.forEach((e, t) => {
         const s = normalise(decode(e[1]).map(p => resample(p)));
         this.strokes[t] = s; features(s, this.feat, t * F);
@@ -301,10 +322,11 @@ const KanjiRecogniser = (() => {
         const C = B; for (let k = 0; k < Q.bend; k++) { B = inkBend(A, B, toB, toA, Q.soft * .8 ** k); if (k < Q.bend - 1) inkCost(A, B, toB, toA); }
         const [avg, rms] = gaps(A, B, toB, toA); e.cost = Q.avg * avg + Q.rms * rms + Q.stiff * gaps(A, C, toB, toA)[1] + Q.grid * e.d + Q.flat * squash(this.ink[e.i], B) + prior(e.i); bent.set(e.i, e.cost);
       }
-      return ranked(list.sort((a, b) => a.cost - b.cost), Q.temp, limit);
+      return ranked(list.sort((a, b) => a.cost - b.cost), Q.temp, limit, this.of);
     }
     // strokes: array of [x,y,x,y,...]. mode: "strokes", "order" or "shape". Returns [{ i, cost, p }], best first.
-    recognise(strokes, o) { return run(this.search(strokes, o)); }
+    recognise(strokes, o) { return run(this.search(strokes, o)).map(e => ({ ...e, i: this.of[e.i] })); }
+    // Like recognise(), but i may be a print form.
     *search(strokes, { mode = 'strokes', limit = 24, wide, state = {} } = {}) {
       if (mode === 'shape') return yield* this.shapes(strokes, limit, wide, state);
       const k = wide ? D.wide : 1;
@@ -317,13 +339,13 @@ const KanjiRecogniser = (() => {
       } coarse.sort((a, b) => a[0] - b[0]); }
       const prior = t => P.rare * Math.log2(1 + this.entries[t][4] / 400);
       // The best shape matches join the shortlist, and every candidate's shape cost counts a little towards its place.
-      const byInk = new Map((yield* this.shapes(strokes, P.inkTop * k, wide, state)).map(e => [e.i, e.cost])), inkMax = Math.max(0, ...byInk.values()), inkCostOf = t => P.ink * ((byInk.get(t) ?? inkMax) - inkMax);
-      const short = coarse.slice(0, P.shortlist * k), have = new Set(short.map(e => e[1])); for (const e of coarse.slice(P.shortlist * k)) if (byInk.has(e[1]) && !have.has(e[1])) short.push(e);
+      const byInk = new Map((yield* this.shapes(strokes, P.inkTop * k, wide, state)).map(e => [this.of[e.i], e.cost])), inkMax = Math.max(0, ...byInk.values()), inkCostOf = t => P.ink * ((byInk.get(this.of[t]) ?? inkMax) - inkMax);
+      const short = coarse.slice(0, P.shortlist * k), have = new Set(short.map(e => e[1])); for (const e of coarse.slice(P.shortlist * k)) if (byInk.has(this.of[e[1]]) && !have.has(e[1])) short.push(e);
       let list = []; for (const [, t, d] of short) { if (!first.has(t)) first.set(t, match(A, this.strokes[t], order)); const r = first.get(t); list.push({ i: t, d, r, cost: r.cost + P.feat * d + prior(t) + inkCostOf(t) }); if (!(list.length % 8)) yield; }
       list.sort((a, b) => a.cost - b.cost);
       list = list.slice(0, P.refine * k); for (const e of list) { if (!again.has(e.i)) { yield; again.set(e.i, match(A, fit(A, this.strokes[e.i], e.r.pairs), order)); } const r = again.get(e.i); e.cost = Math.min(r.cost + .05, e.r.cost) * .7 + e.r.cost * .3 + P.feat * e.d + prior(e.i) + inkCostOf(e.i); }
       list.sort((a, b) => a.cost - b.cost);
-      return ranked(list, P.temp, limit);
+      return ranked(list, P.temp, limit, this.of);
     }
     // The slow, careful search: look at more kanji, redraw each one onto the drawing, and judge again. `list` is everything
     // search() gave for the same drawing, mode and state. Returns the same kind of list. worker.js runs the same three steps,
@@ -341,16 +363,16 @@ const KanjiRecogniser = (() => {
       }
       return out;
     }
-    // The final order, from the quick search (`first`), the wider one (`all`) and the redrawn kanji (`found`).
+    // The final order, from the quick search (`first`), the wider one (`all`) and the redrawn kanji (`found`). Here i is the kanji.
     judge(strokes, { mode, limit, first, all, found, measures }) {
-      const w = W[mode === 'shape' ? 'shape' : 'strokes'], quick = new Map(first.map(e => [e.i, e.p])), out = [];
+      const w = W[mode === 'shape' ? 'shape' : 'strokes'], quick = new Map(first.map(e => [this.of[e.i], e.p])), out = [];
       for (const e of all) if (found.has(e.i)) {
         const f = [e.cost, Math.log2(1 + this.entries[e.i][4] / 400), Math.abs(this.strokes[e.i].length - strokes.length), ...found.get(e.i)]; measures?.push([e.i, f]);
         out.push({ i: e.i, cost: f.reduce((s, v, i) => s + v * w[NAMES[i]], 0) });
       }
       // A kanji can earn its place through either search. The ones that weren't redrawn only have the quick one.
       const rest = all.filter(e => !found.has(e.i)).map(e => ({ i: e.i, cost: Infinity, p: 0 }));
-      return [...ranked(out.sort((a, b) => a.cost - b.cost), 1, out.length), ...rest].map(e => ({ ...e, p: (1 - D.mix) * e.p + D.mix * (quick.get(e.i) ?? 0) })).sort((a, b) => b.p - a.p).slice(0, limit);
+      return once([...ranked(out.sort((a, b) => a.cost - b.cost), 1, out.length, this.of), ...rest], this.of).map(({ i, cost, p }) => ({ i: this.of[i], cost, p: (1 - D.mix) * p + D.mix * (quick.get(this.of[i]) ?? 0) })).sort((a, b) => b.p - a.p).slice(0, limit);
     }
     deep(strokes, o) { return run(this.deepen(strokes, o)); }
     static P = P; static Q = Q; static D = D; static W = W; static NAMES = NAMES; static debug = { resample, normalise, features, F };

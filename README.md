@@ -15,6 +15,10 @@ few hundred. For each of those it pairs the drawn strokes with the kanji's strok
 algorithm), allowing joined, split and missing strokes, then nudges the kanji towards the drawing and scores it again.
 Common kanji get a small head start.
 
+KanjiVG has kanji as they are written by hand. A few strokes look different in print, and many people draw those: the
+roof stroke at the top left of 斤, 氏 and 后 and on the right of 派 is short and steep by hand, but long and almost level in
+print. Kanji with such a stroke are in the running twice, once in each form.
+
 Shape mode, which also feeds into the other two, turns the drawing and each kanji into about 70 evenly spaced ink points
 with directions. A rougher version of the same comparison first picks a few hundred kanji to look at closely. Each point
 looks for its nearest partner on the other side, with gaps along a line counting less than gaps across it, so a line drawn
