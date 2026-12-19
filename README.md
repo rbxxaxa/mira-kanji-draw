@@ -4,7 +4,8 @@ Draw a kanji you don't recognise and find out what it is: https://rbxxaxa.github
 
 - Matches 6,414 kanji and lists the closest first. It compares the shape of the finished drawing, so stroke order, stroke
   direction and joined strokes make no difference.
-- Tapping a match shows its stroke order, meanings, readings and common words, with links to Jisho and Takoboto.
+- Tapping a match shows its stroke order, meanings, readings and common words, with links to Jisho and Takoboto, and
+  buttons that search Jisho for words starting with, ending with or containing the kanji.
 - With nothing drawn, the start screen shows your last 500 drawings, newest first. Only the strokes are kept, on the device.
   Tapping a drawing puts it back on the pad and searches again.
 - Everything runs on the device. Add it to the iPhone home screen (Share, Add to Home Screen), open it once while
