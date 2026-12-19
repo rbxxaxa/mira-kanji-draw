@@ -59,6 +59,10 @@ dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 14px; m
 dt { color: var(--soft); font-size: 14px; line-height: 27px; }
 dd { margin: 0; font-size: 18px; line-height: 27px; }
 dd span { display: inline-block; margin-right: 14px; } dd small { font-size: 1em; color: var(--soft); }
+.more { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 0 0 10px; } /* more words on Jisho */
+.more a { min-height: 44px; display: flex; align-items: center; justify-content: center; padding: 4px 8px; border: 1px solid var(--rule); border-radius: 10px; background: var(--fill); color: inherit; text-align: center; text-decoration: none; font-size: 14px; line-height: 1.25; }
+.more a:active { background: var(--tint); }
+.more b { color: var(--red); font-size: 16px; font-weight: 500; line-height: 1; }
 .words { list-style: none; margin: 0; padding: 0; }
 .words a { display: block; padding: 9px 0; border-top: 1px solid var(--rule); color: inherit; text-decoration: none; }
 .words [lang=ja] b { font-size: 20px; font-weight: 500; } .words [lang=ja] { margin-right: 4px; } .words em { font-style: normal; color: var(--soft); }
