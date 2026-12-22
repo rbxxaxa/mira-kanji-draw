@@ -1,7 +1,7 @@
 // Drawings to judge by, made by another program than the ones the network trains on -> tests.json or tune.json: [{ set, i, strokes }]
 // node drawings.cjs tests   for the tests: from the app's own strokes, and from four fonts the network never saw (lines/test-*.json)
 // node drawings.cjs tune    for fitting the weights in recogniser.js: the same from four of the training fonts
-const fs=require('fs'),path=require('path'),what=process.argv[2],tests=what==='tests',{distort,resplit,LEVELS,start}=require('./distort.cjs'),E=require('../docs/kanji.json'),parts=JSON.parse(fs.readFileSync('parts.json')),SAMPLES=path.join(__dirname,'../test');start(tests?4242:777);
+const fs=require('fs'),path=require('path'),what=process.argv[2],tests=what==='tests',{distort,resplit,LEVELS,start}=require('./distort.cjs'),E=[...require('../docs/kanji.json'),...require('../docs/kana.json')],parts=JSON.parse(fs.readFileSync('parts.json')),SAMPLES=path.join(__dirname,'../test');start(tests?4242:777);
 const FONTS=tests?['test-kyokasho','test-yugoth','test-meiryo','test-yumin']:['KleeOne-Regular','Yomogi-Regular','KiwiMaru-Regular','NotoSansJP'];
 let sd=tests?20261216:5551212;const rnd=()=>{sd=(sd+0x6D2B79F5)|0;let t=Math.imul(sd^sd>>>15,1|sd);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296},gs=s=>s*Math.sqrt(-2*Math.log(1-rnd()))*Math.cos(2*Math.PI*rnd());
 const dec=e=>e.split(' ').map(q=>{const p=[];for(let k=0;k<q.length;k++)p.push(q.charCodeAt(k)-35);return p}),en=S=>{const f=S.flat(),lo=Math.min(...f),k=90/Math.max(90,Math.max(...f)-lo);return S.map(s=>s.map(v=>String.fromCharCode(35+Math.max(0,Math.min(90,Math.round((v-lo)*k))))).join('')).join(' ')};

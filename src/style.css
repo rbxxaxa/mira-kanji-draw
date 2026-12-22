@@ -12,28 +12,42 @@ button:disabled { color: var(--soft); opacity: .55; cursor: default; }
 :focus-visible { outline: 3px solid var(--red); outline-offset: 2px; }
 a { color: var(--red); }
 
-#find { height: 100dvh; display: grid; grid-template-rows: minmax(0, 1fr) auto; padding-top: env(safe-area-inset-top); }
-#results { overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 10px var(--r) 10px var(--l); }
+#find { --pad: 56dvh; height: 100dvh; display: grid; grid-template: "tabs" auto "box" auto "results" minmax(0, 1fr) "strip" auto "draw" auto / minmax(0, 1fr); padding-top: env(safe-area-inset-top); }
+.dictionary #find { --pad: 38dvh; } /* leaves room for the words */
+#tabs { grid-area: tabs; display: grid; grid-template-columns: 1fr 1fr; margin: 0 var(--r) 0 var(--l); border-bottom: 1px solid var(--rule); }
+#tabs button { border: 0; border-bottom: 3px solid transparent; border-radius: 0; margin-bottom: -1px; background: none; color: var(--soft); font-weight: 600; }
+#tabs [aria-selected=true] { color: inherit; border-color: var(--red); }
+#box, #strip { display: none; } .dictionary #box { display: block; } .dictionary #strip { display: flex; }
+#box { grid-area: box; position: relative; margin: 10px var(--r) 0 var(--l); }
+#text { width: 100%; height: 44px; padding: 0 44px 0 14px; border: 1px solid var(--rule); border-radius: 10px; background: var(--fill); color: inherit; font: 20px var(--jp); appearance: none; }
+#text::placeholder { color: var(--soft); opacity: 1; font: 16px -apple-system, "Segoe UI", Roboto, sans-serif; }
+#wipe { position: absolute; top: 0; right: 0; width: 44px; padding: 10px; border: 0; background: none; color: var(--soft); } #wipe path { stroke-width: 2; }
+#strip { grid-area: strip; list-style: none; margin: 0; padding: 4px var(--r) 8px var(--l); height: 62px; gap: 6px; overflow-x: auto; scrollbar-width: none; } /* the characters a drawing in the dictionary may be */
+#strip li { flex: none; } #strip button { position: relative; overflow: hidden; width: 48px; height: 50px; padding: 0; font: 34px/1 var(--jp); }
+#results { grid-area: results; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 10px var(--r) 10px var(--l); }
 #hint h1 { font-size: 30px; line-height: 1.1; margin: 12px 0 8px; }
 #hint p { margin: 0 0 8px; max-width: 34em; color: var(--soft); }
-#list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-#list button { position: relative; overflow: hidden; width: 100%; height: 58px; padding: 0 8px; display: grid; grid-template-columns: 46px minmax(0, 1fr); gap: 8px; align-items: center; text-align: left; }
-#list button::before { content: ""; position: absolute; inset: 0; background: var(--tint); transform-origin: 0 0; transform: scaleX(var(--p)); }
-#list button > * { position: relative; }
-#list b { font-size: 42px; line-height: 1; font-weight: 400; }
-#list span { display: grid; font-size: 13px; line-height: 1.35; }
-#list i { font-style: normal; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#list i + i { color: var(--soft); font-family: -apple-system, "Segoe UI", Roboto, sans-serif; }
-#list [aria-current=true] { border-color: var(--red); }
+.cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.cards button { position: relative; overflow: hidden; width: 100%; height: 58px; padding: 0 8px; display: grid; grid-template-columns: 46px minmax(0, 1fr); gap: 8px; align-items: center; text-align: left; }
+.cards button::before, #strip button::before { content: ""; position: absolute; inset: 0; background: var(--tint); transform-origin: 0 0; transform: scaleX(var(--p)); }
+.cards button > *, #strip span { position: relative; }
+.cards b { font-size: 42px; line-height: 1; font-weight: 400; }
+.cards span { display: grid; font-size: 13px; line-height: 1.35; }
+.cards i { font-style: normal; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cards i + i { color: var(--soft); font-family: -apple-system, "Segoe UI", Roboto, sans-serif; }
+.cards [aria-current=true] { border-color: var(--red); }
+#note { margin: 12px 0; color: var(--soft); }
+#words h2 { margin: 14px 0 2px; font-size: 15px; color: var(--soft); }
+#words { overflow-anchor: none; } #words > :first-child { margin-top: 0; }
 #past div { display: flex; align-items: baseline; justify-content: space-between; margin-top: 6px; }
 #past h2 { margin: 0; font-size: 15px; color: var(--soft); }
 #drawings { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 6px; }
 #drawings button { display: block; width: 100%; aspect-ratio: 1; padding: 6px; }
 #forget { border: 0; background: none; padding: 0; font-size: 14px; color: var(--soft); }
-#draw { padding: 0 var(--r) max(4px, env(safe-area-inset-bottom) - 14px) var(--l); display: grid; justify-items: center; gap: 8px; }
-#pad { outline: 0 solid var(--red); width: min(100%, 56dvh); aspect-ratio: 1; border: 2px solid var(--grid); border-radius: 4px; touch-action: none; cursor: crosshair; display: block; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+#draw { grid-area: draw; padding: 0 var(--r) max(4px, env(safe-area-inset-bottom) - 14px) var(--l); display: grid; justify-items: center; gap: 8px; }
+#pad { outline: 0 solid var(--red); width: min(100%, var(--pad)); aspect-ratio: 1; border: 2px solid var(--grid); border-radius: 4px; touch-action: none; cursor: crosshair; display: block; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
   background: linear-gradient(var(--grid), var(--grid)) 50% 50% / 1px 100% no-repeat, linear-gradient(var(--grid), var(--grid)) 50% 50% / 100% 1px no-repeat; }
-#tools { width: min(100%, 56dvh); display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+#tools { width: min(100%, var(--pad)); display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 #version { margin-top: -5px; padding: 0 10px; font-size: 11px; line-height: 14px; color: var(--soft); text-decoration: none; } /* sits just above the iPhone's home bar */
 
 #detail { position: fixed; inset: 0; z-index: 1; container-type: inline-size; overflow-y: auto; background: var(--bg); padding: calc(8px + env(safe-area-inset-top)) var(--r) calc(28px + env(safe-area-inset-bottom)) var(--l); }
@@ -64,10 +78,16 @@ dd span { display: inline-block; margin-right: 14px; } dd small { font-size: 1em
 .more a:active { background: var(--tint); }
 .more b { color: var(--red); font-size: 16px; font-weight: 500; line-height: 1; }
 .words { list-style: none; margin: 0; padding: 0; }
-.words a { display: block; padding: 9px 0; border-top: 1px solid var(--rule); color: inherit; text-decoration: none; }
+.words a, .words button { display: block; width: 100%; padding: 9px 0; border: 0; border-top: 1px solid var(--rule); border-radius: 0; background: none; color: inherit; text-align: left; text-decoration: none; }
+#words .words button { padding: 8px 0; } #words li:first-child button { border-top: 0; } #words [aria-current=true] { box-shadow: -3px 0 var(--red); } #words button:active { background: none; }
+#words p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 14px; } .words i { font-style: normal; color: var(--soft); font-size: .85em; }
+.all { width: 100%; margin-top: 6px; }
 .words [lang=ja] b { font-size: 20px; font-weight: 500; } .words [lang=ja] { margin-right: 4px; } .words em { font-style: normal; color: var(--soft); }
 .words mark { background: none; color: var(--red); }
 .words p { margin: 1px 0 0; font-size: 15px; line-height: 1.4; }
+.word ruby { font-family: var(--jp); font-size: clamp(30px, 10cqi, 42px); font-weight: 500; line-height: 1.3; ruby-align: center; } rt { font-size: 16px; font-weight: 400; color: var(--soft); }
+.senses { margin: 12px 0 0; padding-left: 1.6em; } .senses li { margin-bottom: 11px; padding-left: 2px; font-size: 17px; line-height: 1.4; } .senses small { display: block; font-size: 14px; color: var(--soft); }
+.forms { margin: 0; padding: 0; list-style: none; font-size: 18px; } .forms small { font: 14px -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--soft); }
 footer { margin-top: 24px; border-top: 1px solid var(--rule); padding-top: 12px; font-size: 13px; color: var(--soft); }
 
 #gear { position: fixed; z-index: 2; top: 8px; right: calc(var(--gap) + 24px); width: 44px; padding: 10px; color: var(--soft); }
@@ -84,10 +104,10 @@ footer { margin-top: 24px; border-top: 1px solid var(--rule); padding-top: 12px;
   :root { --side: clamp(24px, 4vw, 64px); --gap: max(0px, (100vw - 1262px - var(--side)) / 2); --details: min(760px, 100vw - 502px - var(--side)); }
   body { display: grid; grid-template-columns: var(--gap) 478px minmax(0, 1fr);
     background-image: linear-gradient(90deg, var(--edge) var(--gap), transparent 0 calc(100% - var(--gap)), var(--edge) 0); } /* the margins have their own color */
-  #find { grid-area: 1 / 2; grid-template-rows: auto minmax(0, 1fr); padding-left: 8px; border-right: 1px solid var(--rule); }
+  #find { --pad: 50dvh; grid-area: 1 / 2; grid-template: "tabs" auto "box" auto "draw" auto "strip" auto "results" minmax(0, 1fr) / minmax(0, 1fr); padding-left: 8px; border-right: 1px solid var(--rule); }
   #results { scrollbar-gutter: stable both-edges; scrollbar-width: thin; padding-inline: 5px; } /* lines up with the pad */
-  #draw { order: -1; padding-top: 16px; } #pad, #tools { width: min(100%, 50dvh); }
-  #detail { grid-area: 1 / 3; position: static; background: none; height: 100dvh; padding: 8px 0 24px var(--side); } #detail > * { max-width: var(--details); } #back { display: none; }
+  #draw { padding-top: 12px; } #tabs { margin-top: 6px; } #strip { padding-top: 8px; height: 66px; } .dictionary #results { padding-inline: 16px; scrollbar-gutter: stable; }
+  #detail { grid-area: 1 / 3; position: static; background: none; height: 100dvh; padding: 8px 0 24px var(--side); } #detail > * { max-width: var(--details); } #back.first { display: none; }
   #detail nav { padding-right: 52px; } /* the gear's place */
   .mirrored body { grid-template-columns: minmax(0, 1fr) 478px var(--gap); }
   .mirrored #find { padding: 0 8px 0 0; border-right: 0; border-left: 1px solid var(--rule); }
@@ -95,5 +115,5 @@ footer { margin-top: 24px; border-top: 1px solid var(--rule); padding-top: 12px;
   .mirrored #gear, .mirrored #settings { right: auto; left: calc(var(--gap) + 24px); }
 }
 @media (max-height: 560px) and (orientation: landscape) and (max-width: 859px) {
-  #find { grid-template: 100% / minmax(0, 1fr) auto; } #draw { padding-top: 8px; align-content: center; } #pad, #tools { width: calc(100dvh - 88px); }
+  #find, .dictionary #find { --pad: calc(100dvh - 88px); grid-template: "tabs draw" auto "box draw" auto "results draw" minmax(0, 1fr) "strip draw" auto / minmax(0, 1fr) auto; } #draw { padding-top: 8px; align-content: center; } #pad, #tools { width: var(--pad); }
 }

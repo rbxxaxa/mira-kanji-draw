@@ -1,10 +1,11 @@
 # Trains the network on endless distorted drawings, made on the graphics card from forms.npz -> <name>.pt
 # python train.py <name> <million drawings> <channels of the five sizes> <numbers before the last layer> <how rough the drawings are>
-#   <picture size> <layers per size>     The app's: python train.py n1 60 32,64,128,192,256 192 1.3 32 2,2,2,1
-import sys, time, json, os; from common import *
+#   <picture size> <layers per size> [<name of a network to start from>]
+# The app's: python train.py n1 60 32,64,128,192,256 192 1.3 32 2,2,2,1, before kana, then the same with n2 and n1 at the end.
+import sys, time, json, os; from common import *; from entries import E
 if os.name=='nt': import ctypes; ctypes.windll.kernel32.SetPriorityClass(ctypes.windll.kernel32.GetCurrentProcess(),0x4000) # below normal, so the computer stays usable
 many=lambda t:tuple(map(int,t.split(','))); name,total,w,emb,HARD,SZ,DEP=sys.argv[1],float(sys.argv[2])*1e6,many(sys.argv[3]),int(sys.argv[4]),float(sys.argv[5]),int(sys.argv[6]),many(sys.argv[7])
-E=json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','docs','kanji.json'),encoding='utf8')); C=len(E); dev='cuda'
+C=len(E); dev='cuda'; START=sys.argv[8] if len(sys.argv)>8 else None
 D=np.load('forms.npz'); T=lambda k:torch.from_numpy(D[k]).to(dev); P=T('P')/45-1; I=T('I').long(); GR=T('G').long(); Y=T('Y'); Q=T('Q')/45-1; K=T('K')
 rank=torch.tensor([e[4] for e in E],device=dev); cw=torch.where(rank<=2600,2.,1.); fw=torch.tensor([2.,1.,.3],device=dev)[K]; pw=cw[Y]*fw
 gs=lambda *s:torch.randn(*s,device=dev)
@@ -40,8 +41,12 @@ def drawings(k): # k: which forms. Returns the ends of the pieces and which ones
     asp=torch.exp(gs(B)*.22*h); r=gs(B)*.09*h; sh=gs(B)*.10*h; X,Yy=x[...,0]*asp[:,None],x[...,1]; x=torch.stack([X*torch.cos(r)[:,None]-Yy*torch.sin(r+sh)[:,None],X*torch.sin(r)[:,None]+Yy*torch.cos(r)[:,None]],-1)
     return x[:,:M],x[:,M:],wt
 tests={n[5:-2]:(T(n)/45-1,T(n[:-1]+'Y')) for n in D.files if n.startswith('test-') and n.endswith('_P')}
-net=Net(C,w,emb,DEP,SZ).to(dev).to(memory_format=torch.channels_last); ema=Net(C,w,emb,DEP,SZ).to(dev); ema.load_state_dict(net.state_dict()); n=sum(p.numel() for p in net.parameters()); print(name,w,emb,f'{n/1e6:.2f}M weights',flush=True)
-BS=2048; steps=int(total/BS); dec=[p for p in net.parameters() if p.ndim>1]; nod=[p for p in net.parameters() if p.ndim<=1]; opt=torch.optim.AdamW([{'params':dec,'weight_decay':.02},{'params':nod,'weight_decay':0}],lr=3e-3); sch=torch.optim.lr_scheduler.OneCycleLR(opt,4e-3,total_steps=steps,pct_start=.08,anneal_strategy='cos',final_div_factor=200)
+net=Net(C,w,emb,DEP,SZ).to(dev).to(memory_format=torch.channels_last)
+if START: # what an earlier network learned. Anything new to it starts from nothing
+    with torch.no_grad():
+        for k,v in torch.load(START+'.pt',weights_only=True,map_location=dev)['state'].items(): p=net.state_dict()[k]; p[:len(v)].copy_(v) if v.ndim else p.copy_(v)
+ema=Net(C,w,emb,DEP,SZ).to(dev); ema.load_state_dict(net.state_dict()); n=sum(p.numel() for p in net.parameters()); print(name,w,emb,f'{n/1e6:.2f}M weights',flush=True)
+BS=2048; steps=int(total/BS); dec=[p for p in net.parameters() if p.ndim>1]; nod=[p for p in net.parameters() if p.ndim<=1]; opt=torch.optim.AdamW([{'params':dec,'weight_decay':.02},{'params':nod,'weight_decay':0}],lr=3e-3); sch=torch.optim.lr_scheduler.OneCycleLR(opt,2e-3 if START else 4e-3,total_steps=steps,pct_start=.08,anneal_strategy='cos',final_div_factor=200)
 def fonts(): # right kanji first / in the first 8, for lightly distorted shapes from fonts it never saw
     ema.eval(); o=[]; st=torch.random.get_rng_state(); cs=torch.cuda.get_rng_state(); torch.manual_seed(5)
     with torch.no_grad():

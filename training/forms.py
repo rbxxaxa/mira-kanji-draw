@@ -1,7 +1,8 @@
-# Every form of every kanji as evenly spaced pieces of line -> forms.npz: the app's own strokes (0), those strokes in the shape
+# Every form of every kanji and kana as evenly spaced pieces of line -> forms.npz: the app's own strokes (0), those strokes in the shape
 # of each font (1) and the font's plain lines (2). Files that start with test- are kept apart. python forms.py
 import json, numpy as np, glob, os
-E=json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','docs','kanji.json'),encoding='utf8')); N=256; J=40
+from entries import E
+N=256; J=40
 C={e[0]:i for i,e in enumerate(E)}
 def decode(enc): return [np.array([[ord(q[i])-35,ord(q[i+1])-35] for i in range(0,len(q),2)],np.float32) for q in enc.split(' ')]
 def cut(S,n):

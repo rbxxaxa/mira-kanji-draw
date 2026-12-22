@@ -1,8 +1,10 @@
-# Turns every kanji of a font into thin lines (its skeleton), written like the app's own strokes.
+# Turns every kanji and kana of a font into thin lines (its skeleton), written like the app's own strokes. Adds to what the
+# output file already has.
 # python lines.py <font file> <index in the file> <out.json> [weight, for a variable font]
 import sys, os, json, math, numpy as np
 from PIL import Image, ImageDraw, ImageFont
-E=json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','docs','kanji.json'),encoding='utf8')); path,idx,out=sys.argv[1],int(sys.argv[2]),sys.argv[3]
+from entries import E
+path,idx,out=sys.argv[1],int(sys.argv[2]),sys.argv[3]
 Z=112; font=ImageFont.truetype(path,100,index=idx)
 if len(sys.argv)>4: font.set_variation_by_axes([float(sys.argv[4])])
 def draw(c):
@@ -48,7 +50,7 @@ def simple(l,eps=.9):
         e=abs((x1-x0)*(y-y0)-(y1-y0)*(x-x0))/d if d>1e-6 else math.hypot(y-y0,x-x0)
         if e>best: best,at=e,i
     return [l[0],l[-1]] if best<=eps else simple(l[:at+1],eps)[:-1]+simple(l[at:],eps)
-none=draw('\U000FFFF0'); res={}; C=[e[0] for e in E]
+none=draw('\U000FFFF0'); res=json.load(open(out,encoding='utf8')) if os.path.exists(out) else {}; C=[e[0] for e in E if e[0] not in res]
 for s in range(0,len(C),256):
     part=C[s:s+256]; A=np.stack([draw(c) for c in part]); T=thin(A)
     for c,a,t in zip(part,A,T):
@@ -57,4 +59,4 @@ for s in range(0,len(C),256):
         if not L: continue
         ys=[p[0] for l in L for p in l]; xs=[p[1] for l in L for p in l]; y0,x0=min(ys),min(xs); k=90/max(90,max(ys)-y0,max(xs)-x0)
         res[c]=' '.join(''.join(chr(35+int(round(min(90,(v-o)*k)))) for p in l for v,o in ((p[1],x0),(p[0],y0))) for l in L)
-json.dump(res,open(out,'w',encoding='utf8'),ensure_ascii=False); print(out,len(res),'of',len(C))
+json.dump(res,open(out,'w',encoding='utf8'),ensure_ascii=False); print(out,len(res),'of',len(E))

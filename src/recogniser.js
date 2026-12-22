@@ -165,9 +165,9 @@ const KanjiRecogniser = (() => {
     }
     drawing(strokes) { const A = ink(strokes), n = strokes.length, id = owners(strokes); return { n, A, toB: new Int32Array(A.length / 4), toA: new Int32Array(Q.points * 2 + 80), thick: thicken(A, id) }; }
     // The quick search: the network's most likely kanji, compared with the drawing. A generator that pauses between
-    // kanji. Returns [{ i, cost, p, f }], best first.
-    *search(strokes) {
-      const d = this.drawing(strokes), all = this.likely(strokes), list = Array.from(all, (v, i) => i).sort((a, b) => all[b] - all[a]).slice(0, D.redraw), out = []; yield;
+    // kanji. Returns [{ i, cost, p, f }], best first. many: look only at the first so many entries.
+    *search(strokes, many = this.entries.length) {
+      const d = this.drawing(strokes), all = this.likely(strokes), list = Array.from(all.subarray(0, many), (v, i) => i).sort((a, b) => all[b] - all[a]).slice(0, D.redraw), out = []; yield;
       for (const i of list) {
         const k = this.kanji(i); out.push({ i, f: [-all[i], Math.log2(1 + this.entries[i][4] / 400), Math.abs(k.n - d.n), inkGap(d, k.ink)] }); yield;
       }

@@ -1,7 +1,8 @@
 # Which strokes of each kanji belong to which part, from KanjiVG's top-level groups -> parts.json. python parts.py <kanjivg.xml>
 import sys, os, json, xml.etree.ElementTree as ET
 K='{http://kanjivg.tagaini.net}'; s=open(sys.argv[1],encoding='utf8').read()
-E=json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'..','docs','kanji.json'),encoding='utf8')); root=ET.fromstring(s)
+from entries import E
+root=ET.fromstring(s)
 def paths(g): return sum(1 for e in g.iter() if e.tag=='path')
 P={}
 for k in root.iter('kanji'):
