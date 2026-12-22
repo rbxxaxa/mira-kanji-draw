@@ -78,8 +78,8 @@ function lookUp() {
   if (!dictionary) return; question++; settled = null; asking = state(); $('wipe').hidden = !text.value && !strokes.length;
   if (text.value.trim() || matches.length) { openDictionary(); lookup.postMessage({ search: question, text: text.value, drawn: matches.map(m => [m.c, m.p]) }); } else { sections = []; showWords(); settled = asking; }
 }
-// A word with the part that was looked for marked.
-const marked = (t, m) => m ? `${esc(t.slice(0, m[0]))}<mark>${esc(t.slice(...m))}</mark>${esc(t.slice(m[1]))}` : esc(t);
+// A word with the parts that were looked for marked.
+const marked = (t, parts) => { let out = '', end = 0; for (const [a, b] of parts) { out += `${esc(t.slice(end, a))}<mark>${esc(t.slice(a, b))}</mark>`; end = b; } return out + esc(t.slice(end)); };
 const row = r => `<li><button data-w="${r.w}" data-place="${r.place}" aria-current="${r.w === current}"><span lang="ja"><b>${marked(r.word, r.mark)}</b> ${marked(r.reading, r.heard)}</span><p>${r.means.map((m, i) => (r.means.length > 1 ? `<i>${i + 1}</i> ` : '') + esc(m)).join(' ')}</p></button></li>`;
 function showWords() {
   const wanted = text.value.trim() || strokes.length, only = sections.length === 1 && sections[0].kind === 'means'; hint(); $('results').scrollTop = 0; if (loaded) note(wanted && !sections.length ? 'No words found' : '');
@@ -240,7 +240,7 @@ async function show() {
 ${outside(q, q + '%20%23kanji')}</div></div>
 <ol class="frames" aria-label="Stroke order, step by step">${k.p.map((_, n) => `<li><svg viewBox="0 0 109 109">${k.p.slice(0, n + 1).map((d, j) => `<path d="${d}"${j === n ? ' class="now"' : ''}/>`).join('')}</svg></li>`).join('')}</ol>
 <dl>${k.on.length ? `<dt>On</dt><dd lang="ja">${k.on.map(reading).join('')}</dd>` : ''}${k.kun.length ? `<dt>Kun</dt><dd lang="ja">${k.kun.map(reading).join('')}</dd>` : ''}</dl>
-<h3>${common ? 'Common words' : 'Words'}</h3>${k.w.length ? `<p class="more">${[['starting with', `${q}*`], ['ending with', `*${q}`], ['containing', `*${q}*`]].map(([s, x]) => `<a href="https://jisho.org/search/${x}" target="_blank" rel="noopener"><span>Words ${s} <b lang="ja">${esc(c)}</b></span></a>`).join('')}</p><ul class="words">${k.w.map(w => `<li><a href="#w-${encodeURIComponent(w.slice(0, 2).join('/'))}"><span lang="ja"><b>${esc(w[0]).replaceAll(c, `<mark>${c}</mark>`)}</b> ${esc(w[1])}</span>${common && !w[3] ? '<em> (less common)</em>' : ''}<p>${esc(w[2])}</p></a></li>`).join('')}</ul>` : '<p class="facts">No dictionary words use this kanji.</p>'}
+<h3>${common ? 'Common words' : 'Words'}</h3>${k.w.length ? `<p class="more">${[['starting with', `${q}*`], ['ending with', `*${q}`], ['containing', `*${q}*`]].map(([s, x]) => `<a href="https://jisho.org/search/${x}" target="_blank" rel="noopener"><span>Words ${s} <b lang="ja">${esc(c)}</b></span></a>`).join('')}</p><ul class="words">${k.w.map(w => `<li><a href="#w-${encodeURIComponent(`${w[0]}/${w[1]}/=${w[2].split('; ')[0]}`)}"><span lang="ja"><b>${esc(w[0]).replaceAll(c, `<mark>${c}</mark>`)}</b> ${esc(w[1])}</span>${common && !w[3] ? '<em> (less common)</em>' : ''}<p>${esc(w[2])}</p></a></li>`).join('')}</ul>` : '<p class="facts">No dictionary words use this kanji.</p>'}
 <footer>Stroke order from <a href="https://kanjivg.tagaini.net">KanjiVG</a> by Ulrich Apel, CC BY-SA 3.0. Meanings, readings and words from <a href="https://www.edrdg.org/wiki/index.php/KANJIDIC_Project">KANJIDIC2</a> and ${JMDICT}, ${EDRDG} JLPT levels from <a href="https://www.tanos.co.uk/jlpt/">Jonathan Waller's lists</a>.</footer>`, c);
   $('anim').onclick = () => play(k.p); play(k.p);
 }
@@ -251,7 +251,7 @@ async function showWord(key) {
   const w = entries.get(key) ?? await ask({ entry: key }); if (!here()) return;
   if (!w && loaded) { close(); return; } // no such word
   if (!w) { page('<p>The dictionary could not be loaded. Connect once so the app can finish saving its data.</p>'); return; }
-  entries.set(key, w); current = w.w; mark(); const label = l => [...new Set(l.map(t => names[t] ?? t))].join(', '), link = l => l.map(x => x.key ? `<a lang="ja" href="#w-${encodeURIComponent(x.key)}">${esc(x.t)}</a>` : `<span lang="ja">${esc(x.t)}</span>`).join(', ');
+  entries.set(key, w); if (key !== w.key) { entries.set(w.key, w); history.replaceState(history.state, '', '#w-' + encodeURIComponent(w.key)); pages[1] = location.hash; key = w.key; } current = w.w; mark(); const label = l => [...new Set(l.map(t => names[t] ?? t))].join(', '), link = l => l.map(x => x.key ? `<a lang="ja" href="#w-${encodeURIComponent(x.key)}">${esc(x.t)}</a>` : `<span lang="ja">${esc(x.t)}</span>`).join(', ');
   const forms = l => `<ul class="forms">${l.map(x => `<li><span lang="ja">${esc(x.t)}</span>${x.f.length ? ` <small>${esc(label(x.f))}</small>` : ''}</li>`).join('')}</ul>`;
   const facts = s => [esc(label(s.tags)), s.only && `only for <span lang="ja">${esc(s.only)}</span>`, esc(s.info), s.from && `from ${esc(s.from)}`].filter(Boolean).join(', '), also = s => [s.see.length && `see also ${link(s.see)}`, s.not.length && `opposite ${link(s.not)}`].filter(Boolean).join(', ');
   page(`${head(w.word, w.reading)}${w.common ? '<p class="facts">common word</p>' : ''}${outside(encodeURIComponent(w.word))}

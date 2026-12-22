@@ -51,15 +51,28 @@ const Dictionary = (() => {
     depth(w) { return w < this.common ? .5 * w / this.common : .75 + .25 * (w - this.common) / (this.size - this.common); }
 
     // The words that are, start with, end with and contain one of these texts: a map from text to four lists of [word, place, ...].
+    // With a * in it, a text is a pattern for the whole word, and all the words that fit are in the first list.
     japanese(texts) {
       const F = this.folded, found = new Map(texts.map(t => [t, [[], [], [], []]]));
       for (const text of texts) {
-        const all = found.get(text); let word = -1, kind = 9, place = 0; const done = () => { if (word >= 0) all[kind].push(word, place); };
+        const all = found.get(text); if (text.includes('*')) { all[0] = this.pattern(text); continue; } let word = -1, kind = 9, place = 0; const done = () => { if (word >= 0) all[kind].push(word, place); };
         this.each(F, this.formAt, text, (w, i) => { if (w !== word) { done(); word = w; kind = 9; } const k = (F.charCodeAt(i - 1) === BAR ? 0 : 2) + (F.charCodeAt(i + text.length) === BAR ? 0 : 1), at = [0, 1, 2, 3][k]; if (at < kind) { kind = at; place = i; } }); done();
         // Common words that are written this way come first, then words that are usually written or read this way, then those that only can be.
         const is = all[0], best = [], main = [], rest = []; for (let k = 0; k < is.length; k += 2) { const [w, i] = [is[k], is[k + 1]]; (!this.usual(w, i) ? rest : w < this.common && this.written(w, i) ? best : main).push(w, i); } all[0] = [...best, ...main, ...rest];
       }
       return found;
+    }
+    pattern(text) { // for 間* 間 itself first. Spellings that are only there to be found by mistake don't count
+      const F = this.folded, parts = text.split('*'), own = parts.filter(Boolean).length === 1 && text.length - parts.length + 1, hidden = String.fromCharCode(FLAG + this.flags.indexOf('hidden')), flagged = i => { for (; this.forms.charCodeAt(i) >= FLAG; i++) if (this.forms[i] === hidden) return true; return false; }, key = parts.map(t => t.replace(/^ー/, '')).reduce((a, b) => b.length > a.length ? b : a), long = !key && text.includes('ー'), is = [], out = []; let word = -1, end = -1;
+      if (!key && !long) { for (let w = 0; w < this.size; w++) out.push(w, this.formAt[w] + 1); return out; }
+      this.each(long ? this.forms : F, this.formAt, key || 'ー', (w, i) => { if (w === word || i < end) return; const from = F.lastIndexOf('|', i) + 1; end = F.indexOf('|', i); if (this.fit(parts, from, end) && !flagged(end + 1)) { word = w; (end - from === own ? is : out).push(w, from); } }); return [...is, ...out];
+    }
+    // Where the parts between the stars are in the form from one place to another, or null if it doesn't fit. A ー right after a star has
+    // no vowel to stand for, so it has to be a ー there too.
+    fit(parts, from, to) {
+      const F = this.folded, at = (t, p) => p + t.length <= to && (t[0] === 'ー' ? this.forms[p] === 'ー' && F.startsWith(t.slice(1), p + 1) : F.startsWith(t, p)), out = []; let p = from;
+      for (let k = 0; k < parts.length; k++) { const t = parts[k]; if (k === parts.length - 1) { if (to - t.length < p) return null; p = to - t.length; } else if (k) while (p + t.length <= to && !at(t, p)) p++; if (!at(t, p)) return null; if (t) out.push([p, p + t.length]); p += t.length; }
+      return out;
     }
     written(w, i) { // a kanji form, or a reading of a word that has no ordinary kanji form or is usually written in kana
       const s = this.formAt[w], n = this.noteAt[w]; return i < this.forms.indexOf('/', s) || /^[^\t\v\n]*\buk\b/.test(this.notes.slice(n, this.noteAt[w + 1])) || !this.face(w).reading;
@@ -68,12 +81,14 @@ const Dictionary = (() => {
 
     // The words with text in one of their meanings, best first.
     english(text) {
-      const L = this.lower, q = text.toLowerCase().replace(/\s+/g, ' ').trim(), core = s => s.replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim().replace(/^(to|a|an|the) (?=.)/, ''), word = /[\p{L}\p{N}]/u, own = core(q), verb = q.startsWith('to '), best = new Map();
-      if (!own) return [];
-      this.each(L, this.glossAt, own, (w, i) => {
-        if (word.test(L[i - 1])) return; const from = L.lastIndexOf('|', i) + 1, to = L.indexOf('|', i), g = L.slice(from, to), c = core(g), line = this.glossAt[w];
+      const L = this.lower, q = text.toLowerCase().replace(/\s+/g, ' ').trim(), core = s => (s.includes('(') ? s.replace(/\([^)]*\)/g, ' ').replace(/\s+/g, ' ').trim() : s).replace(/^(to|a|an|the) (?=.)/, ''), word = /[\p{L}\p{N}]/u, own = core(q), verb = q.startsWith('to '), best = new Map();
+      // A * stands for any letters inside a word.
+      const parts = own.split('*'), star = parts.length > 1, key = parts.map(t => t.trim()).reduce((a, b) => b.length > a.length ? b : a), like = star && new RegExp(`(?<![\\p{L}\\p{N}])${parts.map(t => t.replace(/[$()*+.?[\\\]^{|}]/g, '\\$&')).join("[\\p{L}\\p{N}'-]*")}(?![\\p{L}\\p{N}])`, 'u');
+      if (!key) return []; let end = -1;
+      this.each(L, this.glossAt, key, (w, i) => {
+        if (star ? i < end : word.test(L[i - 1])) return; const from = L.lastIndexOf('|', i) + 1, to = end = L.indexOf('|', i), g = L.slice(from, to), hit = star ? g.match(like)?.[0] : own; if (hit === undefined) return; const c = core(g), line = this.glossAt[w];
         let meaning = 0, nth = 0; for (let k = line; k < from - 1; k++) { const x = L.charCodeAt(k); if (x === 9) { meaning++; nth = 0; } else if (x === BAR) nth++; }
-        const cost = (c === own ? 0 : word.test(L[i + own.length] ?? '') ? 5 : 2 + Math.min(2, .3 * (c.split(' ').length - own.split(' ').length)) - (c.startsWith(own) ? .4 : 0)) + (g.includes('(') ? .4 : 0) + Math.min(2, .5 * meaning) + Math.min(1, .2 * nth) + 3 * this.depth(w) + (verb && !g.startsWith('to ') ? 1 : 0);
+        const cost = (c === hit ? 0 : !star && word.test(L[i + own.length] ?? '') ? 5 : 2 + Math.min(2, .3 * (c.split(' ').length - own.split(' ').length)) - (c.startsWith(hit) ? .4 : 0)) + (g.includes('(') ? .4 : 0) + Math.min(2, .5 * meaning) + Math.min(1, .2 * nth) + 3 * this.depth(w) + (verb && !g.startsWith('to ') ? 1 : 0);
         if (!(best.get(w)?.[0] <= cost)) best.set(w, [cost, i]);
       });
       return [...best].sort((a, b) => a[1][0] - b[1][0]).flatMap(([w, [, i]]) => [w, ~i]); // ~: a place in the glosses
@@ -81,16 +96,17 @@ const Dictionary = (() => {
 
     // text: what's in the search box. drawn: what the drawing after it may be, [[character, how likely]], best first.
     // Returns the sections of the results: { kind, text, list }, with kind is, starts, ends, has or means. list is [word, place, ...].
+    // A * in the text stands for anything, and then only words that fit are found: 間* 間*く *かん nih*go econom*
     search(text, drawn = []) {
-      text = plain(text); if (!text && !drawn.length) return [];
-      const latin = /^[\u0020-\u024F’]+$/.test(text), spoken = latin && !drawn.length ? kana(text) : '', KINDS = ['is', 'starts', 'ends', 'has'];
-      const sections = (all, shown) => all.map((list, k) => ({ kind: KINDS[k], text: shown, list })).filter(s => s.list.length);
+      text = plain(text).replace(/[*＊]+/g, '*'); if (!text && !drawn.length) return [];
+      const star = text.includes('*'), said = text.split('*').map(t => [t.trim(), kana(t)]), latin = /^[\u0020-\u024F’]+$/.test(text), spoken = latin && !drawn.length && said.every(([t, k]) => k || !t) ? said.map(s => s[1]).join('*') : '', KINDS = ['is', 'starts', 'ends', 'has'];
+      const sections = (all, shown, folded = [fold(shown)]) => all.map((list, k) => ({ kind: KINDS[k], text: shown, list, parts: star && folded.map(t => t.split('*')) })).filter(s => s.list.length);
       if (latin && !drawn.length) {
         const own = fold(text), read = fold(spoken), found = this.japanese([...new Set([own, read].filter(Boolean))]), a = found.get(own), b = spoken ? found.get(read) : [[], [], [], []], means = this.english(text);
-        const is = [...a[0], ...b[0]]; const english = means.length ? [{ kind: 'means', text, list: means }] : [], japanese = sections([is], text);
+        const is = a === b ? a[0] : [...a[0], ...b[0]], english = means.length ? [{ kind: 'means', text, list: means }] : [], japanese = sections([is], text, [own, read]);
         return [...(text.includes(' ') ? [...english, ...japanese] : [...japanese, ...english]), ...sections([[], ...b.slice(1)], spoken), ...sections([[], ...a.slice(1)], text)];
       }
-      let base = text.replace(/ /g, ''); if (!latin) base = base.replace(/[a-z]+$/i, m => kana(m) || (/^[a-z]$/i.test(m) ? '' : m)); // the last letters of a word that's still being typed
+      let base = text.replace(/ /g, ''); if (!latin) base = base.replace(/[a-z]+(?=\*|$)/gi, m => kana(m) || (/^[a-z]$/i.test(m) ? '' : m)); // the last letters of a word that's still being typed
       if (drawn.length) {
         // Each character the drawing may be, folded the way it would be after the text. How likely it is and what words it makes decide together.
         const f = fold(base), may = new Map(); for (const [c, p] of drawn) { const t = fold(base + c), old = may.get(t); if (old) old.p += p; else may.set(t, { p, shown: base + c }); }
@@ -99,6 +115,7 @@ const Dictionary = (() => {
           const { p, shown } = may.get(t), top = Math.min(...[0, 1, 2, 3].map(k => all[k].length ? [0, base ? .3 : 0, 2, 2][k] + 2 * this.depth(all[k][0]) : 9)), cost = -Math.log(p + 1e-6) + top; if (top < 9 && !(best?.cost <= cost)) best = { cost, all, shown, t };
           for (let k = 0; k < Math.min(all[0].length, 8); k += 2) is.push([-Math.log(p + 1e-6) + .6 * (k / 2) + 3 * this.depth(all[0][k]), all[0][k], all[0][k + 1], t]);
         }
+        if (best && star) return sections([best.all[0]], best.shown);
         if (best) {
           // Exact words first: those of the best character, then those of the others, unless they're far less likely.
           const limit = Math.min(...is.map(e => e[0])) + 4, seen = new Set(), list = []; for (const [cost, w, i] of is.sort((a, b) => a[0] - b[0])) if (cost <= limit && !seen.has(w)) { seen.add(w); list.push(w, i); }
@@ -106,7 +123,7 @@ const Dictionary = (() => {
           return sections([list, ...best.all.slice(1)], best.shown);
         }
       }
-      for (; base; base = base.slice(0, -1)) { const all = this.japanese([fold(base)]).values().next().value; if (all.some(l => l.length)) return sections(all, base); } // nothing: what the text starts with
+      for (; base; base = base.slice(0, -1)) { const all = this.japanese([fold(base)]).values().next().value; if (all.some(l => l.length)) return sections(all, base); if (star) break; } // nothing: what the text starts with
       return [];
     }
 
@@ -120,18 +137,23 @@ const Dictionary = (() => {
     face(w, place = -1, forms = this.read(w)) {
       const { kanji, kana } = forms, on = x => place >= x.at && place < x.at + x.t.length, open = x => !x.f.includes('hidden'), odd = x => x.f.some(f => /^(rK|oK|iK|io|rk|ok|ik)$/.test(f));
       const k = kanji.find(x => on(x) && open(x)) ?? kanji.find(x => open(x) && !odd(x)), n = kanji.indexOf(k), fits = x => open(x) && !x.f.includes('nokanji') && (!x.only.length || x.only.includes(n));
+      const alone = kana.find(x => on(x) && open(x) && x.f.includes('nokanji')); if (alone) return { word: alone.t, reading: '', from: alone, by: null }; // テキトー isn't a reading of 適当
       const r = k ? kana.find(x => on(x) && fits(x)) ?? kana.find(fits) ?? kana[0] : kana.find(x => on(x) && open(x)) ?? kana.find(open) ?? kana[0]; return { word: (k ?? r).t, reading: k ? r.t : '', from: k ?? r, by: k ? r : null };
     }
     key(w, face) { // names a word in the page's address: 経済/けいざい, with a number if other words look and read the same
       const same = this.alike(face.word, face.reading), n = same.indexOf(w); return [face.word, face.reading, n > 0 ? n + 1 : ''].join('/').replace(/\/+$/, '');
     }
     alike(word, reading) {
-      const out = []; this.each(this.forms, this.formAt, '|' + word + '|', (w, i) => { if (out.at(-1) === w) return; const f = this.read(w), a = this.face(w, i + 1, f); if (a.word === word && (reading === undefined || a.reading === reading || f.kana.some(x => x.t === reading))) out.push(w); }); return out;
+      const main = [], rest = []; let last = -1; // words usually written this way first
+      this.each(this.forms, this.formAt, '|' + word + '|', (w, i) => { if (last === w) return; const f = this.read(w), a = this.face(w, i + 1, f); if (a.word === word && (reading === undefined || a.reading === reading || f.kana.some(x => x.t === reading))) { last = w; (this.usual(w, i + 1) ? main : rest).push(w); } }); return [...main, ...rest];
     }
-    find(key) { const [word, reading, n] = key.split('/'); return this.alike(word, reading || (key.includes('/') ? '' : undefined))[(n || 1) - 1] ?? this.alike(word)[0] ?? -1; }
-    // One line of the results.
-    row(w, place, length) {
-      const at = place >= 0 ? place : -1, forms = this.read(w), face = this.face(w, at, forms), mark = x => x && at >= x.at && at < x.at + x.t.length ? [at - x.at, at - x.at + length] : null;
+    find(key) { // the number can also be = and one of the word's meanings
+      const [word, reading, ...more] = key.split('/'), n = more.join('/'), all = this.alike(word, reading || (key.includes('/') ? '' : undefined));
+      return (n[0] === '=' ? all.find(w => this.meanings(w).flat().includes(n.slice(1))) ?? all[0] : all[(n || 1) - 1]) ?? this.alike(word)[0] ?? -1;
+    }
+    // One line of the results, for a section of them. mark and heard are the parts of the word and its reading that were looked for.
+    row(w, place, { text, parts }) {
+      const at = place >= 0 ? place : -1, forms = this.read(w), face = this.face(w, at, forms), found = x => { for (const p of parts || []) { const fit = this.fit(p, x.at, x.at + x.t.length); if (fit) return fit; } return parts ? [] : [[at, at + text.length]]; }, mark = x => x && at >= x.at && at < x.at + x.t.length ? found(x).map(r => r.map(i => i - x.at)) : [];
       return { w, place: at, word: face.word, reading: face.reading, mark: mark(face.from), heard: mark(face.by), common: w < this.common, means: this.meanings(w).slice(0, 4).map(g => g.slice(0, 4).join('; ')) };
     }
     meanings(w) { return this.glosses.slice(this.glossAt[w], this.glossAt[w + 1] - 1).split('\t').map(s => s.slice(1, -1).split('|')); }

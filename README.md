@@ -19,6 +19,9 @@ The dictionary tab:
   as the next character of the word, kana included.
 - A word of two kanji takes one tap: draw the first, tap it, draw the second, and the word is already in the list. Which
   character the drawing is gets decided together with the dictionary, so 経 and then a rough 済 finds 経済.
+- A `*` in the text box stands for anything: 間* starts with 間, *間 ends with it, *間* contains it and 間*く has something in
+  between. It works for kanji, kana, romaji and English (`nihon*`, `econom*`), and together with a drawing. Only words that
+  fit are listed.
 - Lists the word itself first, then words starting with, ending with and containing it, common words first. A word's page
   shows its readings, meanings, other spellings and kanji, with links to Jisho and Takoboto.
 
@@ -94,7 +97,7 @@ NVIDIA graphics card, and the font files.
 - `node test/simd.cjs` checks the WebAssembly loops against plain ones.
 - `node test/update.mjs` checks that an installed older version updates itself, downloading only what changed.
 - `node test/browser.mjs <url>` runs the app in headless Chrome at iPhone size, including offline and the 0.2 second limit.
-- `node test/dictionary.mjs <url>` does the same for the dictionary tab: drawing words, typing, kana, window sizes, and how pages and tabs go together.
+- `node test/dictionary.mjs <url>` does the same for the dictionary tab: drawing words, typing, `*`, kana, window sizes, and how pages and tabs go together.
 
 ## Data and licences
 
