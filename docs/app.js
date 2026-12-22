@@ -3,7 +3,7 @@ const $ = id => document.getElementById(id), store = { get: k => { try { return 
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const pad = $('pad'), ctx = pad.getContext('2d'), list = $('list'), detail = $('detail'), wide = matchMedia('(min-width: 860px)'), still = matchMedia('(prefers-reduced-motion: reduce)');
 const CHUNK = 200;
-let strokes = [], live = null, request = 0, matches = [], current = null;
+let strokes = [], live = null, request = 0, matches = [], current = null, dictionary = false; // dictionary: which of the two tabs is open
 
 // ---------- No zooming ----------
 // The pad swallows touches, so a zoomed-in page could not be zoomed back out. Safari ignores the viewport limits, hence the events.
@@ -22,15 +22,16 @@ const worker = new Worker('worker.js'), finds = new Map();
 worker.onmessage = ({ data }) => {
   if (data.error) $('status').textContent = 'The kanji data could not be loaded. Check your connection and reopen the app.';
   if (data.found) { finds.get(data.found)?.(data.i); finds.delete(data.found); }
-  if (data.id === request && strokes.length) { if (data.done) better(data.list); else { matches = data.list; showList(); shown = performance.now(); } for (const m of data.list.slice(0, 3)) info(m.i).catch(() => {}); }
+  if (data.id === request && strokes.length && dictionary) { if (data.done) { matches = data.list; showStrip(); lookUp(); } }
+  else if (data.id === request && strokes.length) { if (data.done) better(data.list); else { matches = data.list; showList(); shown = performance.now(); } for (const m of data.list.slice(0, 3)) info(m.i).catch(() => {}); }
 };
 // Helpers take a share of the deeper search. Each gets its own line to the worker.
 for (let n = Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 4) - 2)); n--;) { const line = new MessageChannel(); worker.postMessage({ helper: line.port1 }, [line.port1]); new Worker('helper.js').postMessage(line.port2, [line.port2]); }
 const find = c => new Promise(r => { finds.set(c, r); worker.postMessage({ find: c }); });
 function recognise() {
-  request++; $('undo').disabled = $('clear').disabled = !strokes.length; keep();
+  request++; buttons(); keep();
   try { sessionStorage.setItem('strokes', JSON.stringify(strokes)); sessionStorage.setItem('started', started); } catch {}
-  if (strokes.length) worker.postMessage({ id: request, strokes, at: performance.timeOrigin + performance.now() }); else { matches = []; showList(); }
+  if (strokes.length) worker.postMessage({ id: request, strokes, kana: dictionary, at: performance.timeOrigin + performance.now() }); else { matches = []; showAll(); }
 }
 // The quick matches show first. A moment later the deeper search may reorder them. Unless that's almost at once, cards slide to
 // their new places. Nothing moves under a finger, and a tap that lands just after a change still opens the card that was there before it.
@@ -44,11 +45,66 @@ function better(next) {
 list.onpointerdown = e => { const li = e.target.closest('li'); holding = true; aimed = li && performance.now() - changed < 250 ? before[[...list.children].indexOf(li)]?.c : null; };
 for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => { if (holding) setTimeout(() => { holding = false; if (held?.id === request) better(held.next); held = null; }); });
 function showList() {
-  $('hint').hidden = !!matches.length; showPast();
-  list.innerHTML = matches.map(m => `<li><button data-c="${esc(m.c)}" style="--p:${m.p.toFixed(3)}" aria-current="${m.c === current}"><b>${esc(m.c)}</b><span><i>${esc(m.r.replaceAll('.', ''))}</i><i>${esc(m.m)}</i></span></button></li>`).join('');
+  $('hint').hidden = dictionary ? !!(text.value || strokes.length) : !!matches.length; showPast();
+  list.innerHTML = dictionary ? '' : matches.map(m => `<li><button data-c="${esc(m.c)}" style="--p:${m.p.toFixed(3)}" aria-current="${m.c === current}"><b>${esc(m.c)}</b><span><i>${esc(m.r.replaceAll('.', ''))}</i><i>${esc(m.m)}</i></span></button></li>`).join('');
   $('results').scrollTop = 0;
 }
 list.onclick = e => { const b = e.target.closest('button'); if (b) open((e.detail && aimed) || b.dataset.c); aimed = null; };
+
+// ---------- Dictionary ----------
+// A word is put together in the search box, by typing and by drawing one character at a time. Tapping a match adds it to the box and
+// empties the pad for the next one. Until then the words go by everything the drawing may be, so the last one needs no tap.
+const text = $('text'), strip = $('strip'), words = $('words'), names = {}, asked = new Map(), HEADS = { is: () => '', starts: t => `starting with ${t}`, ends: t => `ending with ${t}`, has: t => `containing ${t}`, means: t => `meaning ${t}` };
+let lookup = null, loaded = false, question = 0, asks = 0, sections = [], added = []; // added: the drawings behind the last characters in the box
+function openDictionary() { // loads the words the first time
+  if (lookup) return; lookup = new Worker('lookup.js');
+  lookup.onmessage = ({ data }) => {
+    if (data.ready) { loaded = true; Object.assign(names, data.ready); note(''); }
+    else if (data.error) { lookup.terminate(); lookup = null; note('The dictionary could not be loaded. Connect once so the app can finish saving its data.'); for (const f of asked.values()) f(null); asked.clear(); }
+    else if (data.loaded) { if (performance.now() - since > 400) note(`Loading the dictionary: ${Math.round(100 * data.loaded)}%`); }
+    else if (data.asked) { asked.get(data.asked)?.(data.entry); asked.delete(data.asked); }
+    else if (data.id !== question) return;
+    else if (data.sections) { sections = data.sections; showWords(); }
+    else { const s = sections[data.section]; s.rows.push(...data.rows); words.querySelectorAll('ul')[data.section].insertAdjacentHTML('beforeend', data.rows.map(row).join('')); s.waiting = false; more(); }
+  };
+  const since = performance.now();
+}
+const note = t => { $('note').textContent = t; $('note').hidden = !t || !dictionary; };
+const ask = m => new Promise(r => { openDictionary(); asked.set(++asks, r); lookup.postMessage({ ...m, asked: asks }); });
+function lookUp() {
+  try { sessionStorage.setItem('text', text.value); } catch {}
+  if (!dictionary) return; question++; $('wipe').hidden = !text.value && !strokes.length;
+  if (text.value.trim() || matches.length) { openDictionary(); lookup.postMessage({ search: question, text: text.value, drawn: matches.map(m => [m.c, m.p]) }); } else { sections = []; showWords(); }
+}
+// A word with the part that was looked for marked.
+const marked = (t, m) => m ? `${esc(t.slice(0, m[0]))}<mark>${esc(t.slice(...m))}</mark>${esc(t.slice(m[1]))}` : esc(t);
+const row = r => `<li><button data-w="${r.w}" data-place="${r.place}" aria-current="${r.w === current}"><span lang="ja"><b>${marked(r.word, r.mark)}</b> ${marked(r.reading, r.heard)}</span><p>${r.means.map((m, i) => (r.means.length > 1 ? `<i>${i + 1}</i> ` : '') + esc(m)).join(' ')}</p></button></li>`;
+function showWords() {
+  const wanted = dictionary && (text.value.trim() || strokes.length), only = sections.length === 1 && sections[0].kind === 'means'; showList(); if (loaded) note(wanted && !sections.length ? 'No words found' : '');
+  words.innerHTML = wanted ? sections.map((s, i) => `${only || s.kind === 'is' ? '' : `<h2>${esc(HEADS[s.kind](s.text))}</h2>`}<ul class="words">${s.rows.map(row).join('')}</ul>${s.count > s.rows.length ? `<button class="all" data-section="${i}">Show all ${s.count.toLocaleString('en')}</button>` : ''}`).join('') : '';
+}
+words.onclick = async e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.section) { const s = sections[b.dataset.section]; s.all = true; b.remove(); more(); return; }
+  const w = await ask({ entry: +b.dataset.w, place: +b.dataset.place }); if (w) { entries.set(w.key, w); current = +b.dataset.w; go('w-' + encodeURIComponent(w.key)); }
+};
+// An opened section gets its next words when its end comes near.
+function more() { sections.forEach((s, i) => { if (!s.all || s.waiting || s.rows.length >= s.count) return; const end = words.querySelectorAll('ul')[i].getBoundingClientRect().bottom; if (end < $('results').getBoundingClientRect().bottom + 1500) { s.waiting = true; lookup.postMessage({ more: question, section: i, from: s.rows.length }); } }); }
+$('results').addEventListener('scroll', more, { passive: true });
+function showStrip() { strip.innerHTML = matches.map(m => `<li><button data-c="${esc(m.c)}" style="--p:${m.p.toFixed(3)}"><span>${esc(m.c)}</span></button></li>`).join(''); strip.scrollLeft = 0; }
+strip.onclick = e => { const b = e.target.closest('button'); if (!b) return; added.push({ strokes, started, c: b.dataset.c }); text.value += b.dataset.c; strokes = []; started = 0; paint(); recognise(); };
+text.oninput = () => { added = []; buttons(); lookUp(); $('results').scrollTop = 0; };
+text.onkeydown = e => { if (e.key !== 'Enter' || e.isComposing) return; e.preventDefault(); if (wide.matches) words.querySelector('button[data-w]')?.click(); else text.blur(); };
+$('wipe').onclick = () => { text.value = ''; added = []; strokes = []; started = 0; paint(); recognise(); if (wide.matches) text.focus(); };
+function buttons() { $('undo').disabled = $('clear').disabled = !strokes.length && !(dictionary && text.value); }
+function showAll() { if (dictionary) { showStrip(); lookUp(); } else showWords(); $('results').scrollTop = 0; }
+// ---------- Tabs ----------
+function tab(on) {
+  dictionary = on; document.documentElement.classList.toggle('dictionary', on); $('title').textContent = on ? 'look up a word!' : 'draw a kanji!'; for (const b of $('tabs').children) b.setAttribute('aria-selected', (b.dataset.mode === 'dictionary') === on);
+  try { sessionStorage.setItem('tab', on ? 'dictionary' : 'kanji'); } catch {} matches = []; sections = []; question++; note(''); if (on) openDictionary();
+  if (strokes.length) { list.innerHTML = words.innerHTML = strip.innerHTML = ''; $('hint').hidden = true; showPast(); } recognise();
+}
+$('tabs').onclick = e => { const b = e.target.closest('button'); if (!b || (b.dataset.mode === 'dictionary') === dictionary) return; tab(!dictionary); if (dictionary && wide.matches) text.focus(); };
 
 // ---------- History ----------
 // Every drawing is kept, its strokes and nothing else, each under its own key. Tapping one puts it back on the pad and searches
@@ -73,7 +129,7 @@ function picture(key) {
   }
   return pictures.get(key);
 }
-function showPast() { const all = matches.length ? [] : drawings(); $('past').hidden = !all.length; $('drawings').innerHTML = all.map(picture).join(''); }
+function showPast() { const all = $('hint').hidden ? [] : drawings(); $('past').hidden = !all.length; $('drawings').innerHTML = all.map(picture).join(''); }
 $('drawings').onclick = e => { const b = e.target.closest('button'); if (!b) return; try { strokes = JSON.parse(store.get(b.dataset.key)) || []; } catch { return; } started = 0; paint(); recognise(); };
 $('forget').onclick = () => { if (confirm('Clear the history?')) { try { for (const k of drawings()) localStorage.removeItem(k); } catch {} showPast(); } };
 
@@ -122,38 +178,72 @@ pad.onpointercancel = e => { if (e.pointerId === pointer) { pointer = null; live
 for (const t of ['touchstart', 'touchmove']) pad.addEventListener(t, e => e.preventDefault(), { passive: false }); // stops iOS scrolling and the magnifier
 new ResizeObserver(() => { const s = Math.round(pad.clientWidth * (devicePixelRatio || 1)); if (s && pad.width !== s) { pad.width = pad.height = s; } paint(); }).observe(pad);
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => paint());
-const undo = () => { if (strokes.length) { strokes.pop(); started ||= Date.now(); paint(); recognise(); } }, clear = () => { strokes = []; started = 0; paint(); recognise(); };
+// With an empty pad, undo in the dictionary takes the last character out of the box and gives its drawing back.
+const undo = () => {
+  if (strokes.length) { strokes.pop(); started ||= Date.now(); }
+  else if (dictionary && text.value) { const last = added.pop(); if (last) ({ strokes, started } = last); text.value = last ? text.value.slice(0, -last.c.length) : [...text.value].slice(0, -1).join(''); } else return;
+  paint(); recognise();
+}, clear = () => { if (!strokes.length) { text.value = ''; added = []; } strokes = []; started = 0; paint(); recognise(); };
 $('undo').onclick = undo; $('clear').onclick = clear;
-addEventListener('keydown', e => { if ((e.key === 'z' && (e.ctrlKey || e.metaKey)) || e.key === 'Backspace') { e.preventDefault(); undo(); } else if (e.key === 'Escape') { if ($('settings').matches(':popover-open')) return; if (!wide.matches && !detail.hidden) close(); else clear(); } });
+addEventListener('keydown', e => {
+  const typing = e.target === text; if (typing && e.key !== 'Escape' && !(e.key === 'Backspace' && !text.value && strokes.length)) return;
+  if (dictionary && !typing && e.key.length === 1 && e.key !== ' ' && !e.ctrlKey && !e.metaKey && !e.altKey) { text.focus(); return; } // typing works without clicking the box first
+  if ((e.key === 'z' && (e.ctrlKey || e.metaKey)) || e.key === 'Backspace') { e.preventDefault(); undo(); } else if (e.key === 'Escape') { if ($('settings').matches(':popover-open')) return; if (!wide.matches && !detail.hidden) close(); else clear(); }
+});
 
 // ---------- Details ----------
 const chunks = new Map();
 const info = async i => { const n = Math.floor(i / CHUNK); if (!chunks.has(n)) chunks.set(n, fetch(`info-${String(n).padStart(2, '0')}.json`).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); }).catch(e => { chunks.delete(n); throw e; })); return (await chunks.get(n))[i % CHUNK]; };
-const fromHash = () => { const m = location.hash.match(/^#k-([0-9a-f]{4,6})$/); return m ? String.fromCodePoint(parseInt(m[1], 16)) : null; };
-let pushed = false;
-function open(c) { if (fromHash() === c) return; if (wide.matches) { history.replaceState(null, '', '#k-' + c.codePointAt(0).toString(16)); show(); } else { pushed = true; location.hash = 'k-' + c.codePointAt(0).toString(16); } }
-function close() { if (pushed) { pushed = false; history.back(); } else { history.replaceState(null, '', location.pathname); show(); } }
-addEventListener('hashchange', show);
+// The address says what is open: #k-7d4c is a kanji, #w-経済/けいざい a word.
+const fromHash = () => { const m = location.hash.match(/^#(?:k-([0-9a-f]{4,6})|w-(.+))$/); try { return m && (m[1] ? { kanji: String.fromCodePoint(parseInt(m[1], 16)) } : { word: decodeURIComponent(m[2]) }); } catch { return null; } };
+// Each page opened over another one is a step in the browser's history, which counts them. In a wide window the details have
+// their own place, so only what's opened from there is a step.
+const steps = () => history.state?.steps ?? 0, entries = new Map();
+function go(hash, inside = false) { if (location.hash === '#' + hash) return; if (wide.matches && !inside) history.replaceState(null, '', '#' + hash); else history.pushState({ steps: steps() + 1 }, '', '#' + hash); show(); }
+const open = (c, inside) => go('k-' + c.codePointAt(0).toString(16), inside);
+function close() { if (steps()) history.back(); else { history.replaceState(null, '', location.pathname); show(); } }
+addEventListener('popstate', show);
+const bar = copy => `<nav><button id="back"${steps() ? '' : ' class="first"'}>Back</button>${copy ? `<button id="copy">Copy ${esc(copy)}</button>` : ''}</nav>`;
+function page(html, copy) {
+  detail.innerHTML = bar(copy) + html; detail.hidden = false; detail.scrollTop = 0; $('back').onclick = close;
+  if (copy) $('copy').onclick = e => navigator.clipboard.writeText(copy).then(() => e.target.textContent = 'Copied', () => e.target.textContent = 'Copy failed');
+}
+const outside = (q, jisho = q) => `<p class="links"><a href="https://jisho.org/search/${jisho}" target="_blank" rel="noopener">Jisho</a><a href="https://takoboto.jp/?q=${q}" target="_blank" rel="noopener">Takoboto</a></p>`;
+const EDRDG = 'property of the <a href="https://www.edrdg.org/">Electronic Dictionary Research and Development Group</a>, used under its <a href="https://www.edrdg.org/edrdg/licence.html">licence</a>.', JMDICT = '<a href="https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project">JMdict</a>';
 const guide = '<path class="guide" d="M54.5 0V109M0 54.5H109"/>';
 async function show() {
-  const c = fromHash(); current = c; for (const b of list.querySelectorAll('button')) b.setAttribute('aria-current', b.dataset.c === c);
-  if (!c) { detail.hidden = true; detail.innerHTML = ''; return; }
-  let k; try { const i = matches.find(m => m.c === c)?.i ?? await find(c); if (i < 0) throw 0; k = await info(i); } catch { if (current === c) { detail.hidden = false; detail.innerHTML = '<nav><button id="back">Back</button></nav><p>This kanji\'s details could not be loaded. Connect once so the app can finish saving its data.</p>'; $('back').onclick = close; } return; }
-  if (current !== c) return;
+  const here = fromHash(), c = here?.kanji; if (!here?.word) current = c; for (const b of list.querySelectorAll('button')) b.setAttribute('aria-current', b.dataset.c === c); for (const b of words.querySelectorAll('button[data-w]')) b.setAttribute('aria-current', +b.dataset.w === current);
+  if (!here) { detail.hidden = true; detail.innerHTML = ''; return; }
+  if (here.word) { showWord(here.word); return; }
+  let k; try { const i = matches.find(m => m.c === c)?.i ?? await find(c); if (i < 0) throw 0; k = await info(i); } catch { if (fromHash()?.kanji === c) page('<p>This kanji\'s details could not be loaded. Connect once so the app can finish saving its data.</p>'); return; }
+  if (fromHash()?.kanji !== c) return;
   const q = encodeURIComponent(c), facts = [`${k.p.length} strokes`, k.j && `JLPT N${k.j}`, k.g && (k.g <= 6 ? `school grade ${k.g}` : k.g === 8 ? 'taught in secondary school' : 'used in names'), k.f && `number ${k.f} by newspaper use`].filter(Boolean);
   const reading = r => { const [a, b] = r.split('.'); return `<span>${esc(a)}${b ? `<small>${esc(b)}</small>` : ''}</span>`; };
   const common = k.w.some(w => w[3]);
-  detail.innerHTML = `<nav><button id="back">Back</button><button id="copy">Copy ${esc(c)}</button></nav>
-<div class="top"><button id="anim" aria-label="Play the stroke order again"></button><div><h2>${esc(k.m.slice(0, 6).join(', ') || 'No English meaning listed')}</h2><p class="facts">${facts.join(', ')}</p>
-<p class="links"><a href="https://jisho.org/search/${q}%20%23kanji" target="_blank" rel="noopener">Jisho</a><a href="https://takoboto.jp/?q=${q}" target="_blank" rel="noopener">Takoboto</a></p></div></div>
+  page(`<div class="top"><button id="anim" aria-label="Play the stroke order again"></button><div><h2>${esc(k.m.slice(0, 6).join(', ') || 'No English meaning listed')}</h2><p class="facts">${facts.join(', ')}</p>
+${outside(q, q + '%20%23kanji')}</div></div>
 <ol class="frames" aria-label="Stroke order, step by step">${k.p.map((_, n) => `<li><svg viewBox="0 0 109 109">${k.p.slice(0, n + 1).map((d, j) => `<path d="${d}"${j === n ? ' class="now"' : ''}/>`).join('')}</svg></li>`).join('')}</ol>
 <dl>${k.on.length ? `<dt>On</dt><dd lang="ja">${k.on.map(reading).join('')}</dd>` : ''}${k.kun.length ? `<dt>Kun</dt><dd lang="ja">${k.kun.map(reading).join('')}</dd>` : ''}</dl>
 <h3>${common ? 'Common words' : 'Words'}</h3>${k.w.length ? `<p class="more">${[['starting with', `${q}*`], ['ending with', `*${q}`], ['containing', `*${q}*`]].map(([s, x]) => `<a href="https://jisho.org/search/${x}" target="_blank" rel="noopener"><span>Words ${s} <b lang="ja">${esc(c)}</b></span></a>`).join('')}</p><ul class="words">${k.w.map(w => `<li><a href="https://jisho.org/search/${encodeURIComponent(w[0])}" target="_blank" rel="noopener"><span lang="ja"><b>${esc(w[0]).replaceAll(c, `<mark>${c}</mark>`)}</b> ${esc(w[1])}</span>${common && !w[3] ? '<em> (less common)</em>' : ''}<p>${esc(w[2])}</p></a></li>`).join('')}</ul>` : '<p class="facts">No dictionary words use this kanji.</p>'}
-<footer>Stroke order from <a href="https://kanjivg.tagaini.net">KanjiVG</a> by Ulrich Apel, CC BY-SA 3.0. Meanings, readings and words from <a href="https://www.edrdg.org/wiki/index.php/KANJIDIC_Project">KANJIDIC2</a> and <a href="https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project">JMdict</a>, property of the <a href="https://www.edrdg.org/">Electronic Dictionary Research and Development Group</a>, used under its <a href="https://www.edrdg.org/edrdg/licence.html">licence</a>. JLPT levels from <a href="https://www.tanos.co.uk/jlpt/">Jonathan Waller's lists</a>.</footer>`;
-  detail.hidden = false; detail.scrollTop = 0; $('back').onclick = close;
-  $('copy').onclick = e => navigator.clipboard.writeText(c).then(() => e.target.textContent = 'Copied', () => e.target.textContent = 'Copy failed');
+<footer>Stroke order from <a href="https://kanjivg.tagaini.net">KanjiVG</a> by Ulrich Apel, CC BY-SA 3.0. Meanings, readings and words from <a href="https://www.edrdg.org/wiki/index.php/KANJIDIC_Project">KANJIDIC2</a> and ${JMDICT}, ${EDRDG} JLPT levels from <a href="https://www.tanos.co.uk/jlpt/">Jonathan Waller's lists</a>.</footer>`, c);
   $('anim').onclick = () => play(k.p); play(k.p);
 }
+// A word: its reading, meanings and other forms, and the kanji it's written with.
+async function showWord(key) {
+  const here = () => fromHash()?.word === key, w = entries.get(key) ?? await ask({ entry: key }); if (!here()) return;
+  if (!w && loaded) { close(); return; } // no such word
+  if (!w) { page('<p>The dictionary could not be loaded. Connect once so the app can finish saving its data.</p>'); return; }
+  entries.set(key, w); const label = l => [...new Set(l.map(t => names[t] ?? t))].join(', '), link = l => l.map(x => x.key ? `<a lang="ja" href="#w-${encodeURIComponent(x.key)}">${esc(x.t)}</a>` : `<span lang="ja">${esc(x.t)}</span>`).join(', ');
+  const forms = l => `<ul class="forms">${l.map(x => `<li><span lang="ja">${esc(x.t)}</span>${x.f.length ? ` <small>${esc(label(x.f))}</small>` : ''}</li>`).join('')}</ul>`;
+  const facts = s => [esc(label(s.tags)), s.only && `only for <span lang="ja">${esc(s.only)}</span>`, esc(s.info), s.from && `from ${esc(s.from)}`].filter(Boolean).join(', '), also = s => [s.see.length && `see also ${link(s.see)}`, s.not.length && `opposite ${link(s.not)}`].filter(Boolean).join(', ');
+  page(`<h2 class="word" lang="ja"><ruby>${esc(w.word)}${w.reading ? `<rt>${esc(w.reading)}</rt>` : ''}</ruby></h2>${w.common ? '<p class="facts">common word</p>' : ''}${outside(encodeURIComponent(w.word))}
+<ol class="senses">${w.senses.map(s => `<li>${facts(s) ? `<small>${facts(s)}</small>` : ''}${esc(s.gloss.join('; '))}${also(s) ? `<small>${also(s)}</small>` : ''}</li>`).join('')}</ol>
+<div id="kanji"></div>${w.written.length ? `<h3>Also written</h3>${forms(w.written)}` : ''}${w.read.length ? `<h3>Also read</h3>${forms(w.read)}` : ''}
+<footer>Words from ${JMDICT}, ${EDRDG}</footer>`, w.word);
+  const cards = await Promise.all([...new Set(w.word)].filter(c => /\p{Script=Han}/u.test(c)).map(async c => { try { const i = await find(c); return i < 0 ? null : await info(i); } catch { return null; } })), box = $('kanji'), short = r => r.replaceAll('.', '');
+  if (here() && box && cards.some(Boolean)) box.innerHTML = `<h3>Kanji</h3><ol class="cards" lang="ja">${cards.filter(Boolean).map(k => `<li><button data-c="${esc(k.c)}" style="--p:0"><b>${esc(k.c)}</b><span><i>${esc([k.on[0], k.kun[0]].filter(Boolean).map(short).join('、'))}</i><i>${esc(k.m.slice(0, 3).join(', '))}</i></span></button></li>`).join('')}</ol>`;
+}
+detail.addEventListener('click', e => { const c = e.target.closest('#kanji button'), w = e.target.closest('a[href^="#w-"]'); if (c) open(c.dataset.c, true); else if (w) { e.preventDefault(); go(w.getAttribute('href').slice(1), true); } });
 let run = 0;
 async function play(paths) {
   const me = ++run, box = $('anim');
@@ -178,7 +268,7 @@ if ('serviceWorker' in navigator) {
   const say = t => $('status').textContent = t, done = () => document.documentElement.dataset.offline = 'ready'; const had = !!navigator.serviceWorker.controller; if (had) done();
   navigator.serviceWorker.addEventListener('message', ({ data }) => { if (data.saved && !had) { say(data.saved < data.of ? `Saving for offline use: ${Math.round(100 * data.saved / data.of)}%` : ''); if (data.saved === data.of) done(); } if (data.failed && !had) say('Not saved for offline use yet. Reopen the app while connected to finish.'); });
   // Show an update as soon as nothing is in progress: on an empty pad, or else when the app is opened again, with the drawing kept.
-  let fresh = false, checked = performance.now(); const settle = () => setTimeout(() => { if (fresh && !strokes.length && !live && !fromHash()) location.reload(); }, 1000);
+  let fresh = false, checked = performance.now(); const settle = () => setTimeout(() => { if (fresh && !strokes.length && !live && !text.value && !fromHash()) location.reload(); }, 1000);
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (had) { fresh = true; settle(); } }); $('clear').addEventListener('click', settle);
   // A phone keeps a home-screen app running for days without loading it again, so look for updates each time it's opened.
   navigator.serviceWorker.register('sw.js').then(reg => {
@@ -187,6 +277,7 @@ if ('serviceWorker' in navigator) {
   }).catch(() => {});
 }
 
-try { strokes = JSON.parse(sessionStorage.getItem('strokes')) || []; started = +sessionStorage.getItem('started'); } catch {}
-recognise(); show();
+try { strokes = JSON.parse(sessionStorage.getItem('strokes')) || []; started = +sessionStorage.getItem('started'); text.value = sessionStorage.getItem('text') ?? ''; } catch {}
+let last; try { last = sessionStorage.getItem('tab'); } catch {}
+tab(last === 'dictionary'); show();
 }

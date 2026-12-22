@@ -17,24 +17,29 @@
 </head>
 <body>
 <main id="find">
+  <nav id="tabs" role="tablist"><button role="tab" data-mode="kanji" aria-selected="true">kanji</button><button role="tab" data-mode="dictionary" aria-selected="false">dictionary</button></nav>
+  <div id="box" role="search"><input id="text" lang="ja" placeholder="type or draw a word" aria-label="type or draw a word" enterkeyhint="search" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"><button id="wipe" aria-label="Clear" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7L17 17M17 7L7 17"/></svg></button></div>
   <section id="results" aria-live="polite" aria-label="Matches">
     <div id="hint">
-      <h1>draw a kanji!</h1>
+      <h1 id="title">draw a kanji!</h1>
       <p id="status"></p>
     </div>
-    <ol id="list" lang="ja"></ol>
+    <ol id="list" class="cards" lang="ja"></ol>
+    <p id="note" hidden></p>
+    <div id="words"></div>
     <div id="past" hidden>
       <div><h2>history</h2><button id="forget">Clear history</button></div>
       <ol id="drawings"></ol>
     </div>
   </section>
+  <ol id="strip" lang="ja" aria-label="Matches"></ol>
   <section id="draw">
     <canvas id="pad" aria-label="Drawing area"></canvas>
     <div id="tools">
       <button id="undo" disabled>Undo</button>
       <button id="clear" disabled>Clear</button>
     </div>
-    <a id="version" href="https://github.com/rbxxaxa/mira-kanji-draw/commit/0dc23bc" target="_blank" rel="noopener" aria-label="Version 0dc23bc, on GitHub">0dc23bc</a>
+    <a id="version" href="https://github.com/rbxxaxa/mira-kanji-draw/commit/046f322" target="_blank" rel="noopener" aria-label="Version 046f322, on GitHub">046f322</a>
   </section>
 </main>
 <article id="detail" hidden></article>
