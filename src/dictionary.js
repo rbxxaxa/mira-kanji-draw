@@ -142,7 +142,7 @@ const Dictionary = (() => {
       const see = s => (s ? s.split('、') : []).map(x => { // 丸・まる・1: the word, its reading and the number of the meaning, the last two if needed
         const p = x.split('・'); for (let n = p.length; n; n--) { const t = p.slice(0, n).join('・'), a = this.alike(t), r = p[n], hit = a.find(v => !r || this.read(v).kana.some(k => k.t === r)) ?? a[0]; if (hit !== undefined) return { t, key: this.key(hit, this.face(hit, this.forms.indexOf('|' + t + '|', this.formAt[hit]) + 1)) }; } return { t: x.replace(/・\d+$/, '') }; });
       const other = x => !x.f.includes('hidden') && x.t !== face.word && x.t !== face.reading, label = x => ({ t: x.t, f: x.f.filter(f => f !== 'common' && f !== 'nokanji') });
-      return { key: this.key(w, face), word: face.word, reading: face.reading, common: w < this.common, written: forms.kanji.filter(other).map(label), read: forms.kana.filter(other).map(label),
+      return { w, key: this.key(w, face), word: face.word, reading: face.reading, common: w < this.common, written: forms.kanji.filter(other).map(label), read: forms.kana.filter(other).map(label),
         senses: this.meanings(w).map((gloss, n) => { const [tags = '', info = '', only = '', also = '', not = '', from = ''] = (notes[n] ?? '').split('\t'); return { gloss, tags: tags.split(' ').filter(Boolean), info, only, see: see(also), not: see(not), from }; }) };
     }
     static fold = fold; static kana = kana;

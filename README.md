@@ -8,7 +8,8 @@ The kanji tab:
 - Matches 6,414 kanji and lists the closest first. It compares the shape of the finished drawing, so stroke order, stroke
   direction and joined strokes make no difference.
 - Tapping a match shows its stroke order, meanings, readings and common words, with links to Jisho and Takoboto, and
-  buttons that search Jisho for words starting with, ending with or containing the kanji.
+  buttons that search Jisho for words starting with, ending with or containing the kanji. The common words open in the
+  dictionary tab.
 - With nothing drawn, the start screen shows your last 500 drawings, newest first. Only the strokes are kept, on the device.
   Tapping a drawing puts it back on the pad and searches again.
 
@@ -23,6 +24,8 @@ The dictionary tab:
 
 Both:
 
+- In a wide window the tab follows the page beside it: a kanji opens in the kanji tab and a word in the dictionary tab, also
+  from a link on another page. Each tab keeps its results and its page while the other one is open.
 - Everything runs on the device. Add it to the iPhone home screen (Share, Add to Home Screen), open it once while
   online, and it keeps working with no connection.
 
@@ -91,7 +94,7 @@ NVIDIA graphics card, and the font files.
 - `node test/simd.cjs` checks the WebAssembly loops against plain ones.
 - `node test/update.mjs` checks that an installed older version updates itself, downloading only what changed.
 - `node test/browser.mjs <url>` runs the app in headless Chrome at iPhone size, including offline and the 0.2 second limit.
-- `node test/dictionary.mjs <url>` does the same for the dictionary tab: drawing words, typing, kana and window sizes.
+- `node test/dictionary.mjs <url>` does the same for the dictionary tab: drawing words, typing, kana, window sizes, and how pages and tabs go together.
 
 ## Data and licences
 
