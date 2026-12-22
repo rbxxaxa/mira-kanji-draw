@@ -8,7 +8,7 @@ const ready = (async () => {
   const texts = await Promise.all(Array.from({ length: parts }, async (_, k) => { const r = await load(`words-${String(k).padStart(2, '0')}.bin`), t = await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).text(); postMessage({ loaded: ++n / parts }); return t; }));
   words = new Dictionary(texts, flags); postMessage({ ready: names });
 })().catch(e => postMessage({ error: String(e) }));
-const rows = (s, from, to) => { const o = []; for (let k = 2 * from; k < Math.min(2 * to, s.list.length); k += 2) o.push(words.row(s.list[k], s.list[k + 1], s.text.length)); return o; };
+const rows = (s, from, to) => { const o = []; for (let k = 2 * from; k < Math.min(2 * to, s.list.length); k += 2) o.push(words.row(s.list[k], s.list[k + 1], s)); return o; };
 function search() { // only the latest question gets an answer
   due = false; const { search: id, text, drawn } = latest; sections = words.search(text, drawn);
   postMessage({ id, sections: sections.map(s => ({ kind: s.kind, text: s.text, count: s.list.length / 2, rows: rows(s, 0, FIRST) })) });
